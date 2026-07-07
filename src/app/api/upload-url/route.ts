@@ -10,6 +10,25 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
+function isAllowedMagicBytes(contentType: string, magicBytes: string): boolean {
+  const signature = magicBytes.toLowerCase();
+
+  if (!/^[a-f0-9]{8,32}$/.test(signature)) return false;
+
+  switch (contentType) {
+    case "image/jpeg":
+      return signature.startsWith("ffd8ff");
+    case "image/png":
+      return signature.startsWith("89504e470d0a1a0a");
+    case "image/webp":
+      return signature.startsWith("52494646") && signature.slice(16, 24) === "57454250";
+    case "image/gif":
+      return signature.startsWith("474946383761") || signature.startsWith("474946383961");
+    default:
+      return false;
+  }
+}
+
 /**
  * POST /api/upload-url
  * Body: { hash: string, contentType: string, size: number }
@@ -47,6 +66,7 @@ export async function POST(request: Request) {
       hash?: string;
       contentType?: string;
       size?: number;
+      magicBytes?: string;
     };
 
     // Validate input
@@ -58,6 +78,9 @@ export async function POST(request: Request) {
     }
     if (typeof size !== "number" || size <= 0 || size > MAX_IMAGE_BYTES) {
       return NextResponse.json({ error: "Invalid or oversized image" }, { status: 413 });
+    }
+    if (typeof body.magicBytes !== "string" || !isAllowedMagicBytes(contentType, body.magicBytes)) {
+      return NextResponse.json({ error: "File signature does not match an allowed image type" }, { status: 400 });
     }
 
     // Determine extension from content type

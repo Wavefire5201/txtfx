@@ -2,13 +2,13 @@ import { getDb } from "@/db";
 import { scenes } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { checkRateLimit, getClientIp, LIMITS } from "@/lib/rate-limit";
 
 function generateId(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
   let id = "";
-  for (let i = 0; i < 8; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 8; i++) id += chars[randomInt(chars.length)];
   return id;
 }
 

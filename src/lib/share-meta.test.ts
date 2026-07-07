@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { buildSceneMetadata, hydrateSceneImage } from "./share-meta";
 import type { SceneData } from "@/engine/scene";
+import type { Metadata } from "next";
+
+function twitterCard(meta: Metadata) {
+  const twitter = meta.twitter as { card?: string } | null | undefined;
+  return twitter?.card;
+}
 
 describe("share-meta", () => {
   it("builds OG + Twitter metadata pointing at the preview image", () => {
@@ -8,7 +14,7 @@ describe("share-meta", () => {
     expect(meta.openGraph?.images).toEqual([
       { url: "https://cdn/x.jpg", width: 1200, height: 630 },
     ]);
-    expect(meta.twitter?.card).toBe("summary_large_image");
+    expect(twitterCard(meta)).toBe("summary_large_image");
   });
 
   it("omits images when there is no preview", () => {

@@ -1,5 +1,6 @@
 import { getDb } from "@/db";
 import { sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
 /**
  * Fixed-window rate limiter backed by Postgres.
@@ -63,7 +64,13 @@ export function getClientIp(request: Request): string {
   // Fallback
   const realIp = request.headers.get("x-real-ip");
   if (realIp) return realIp;
-  return "unknown";
+  const fingerprint = [
+    request.headers.get("user-agent") || "",
+    request.headers.get("accept-language") || "",
+    request.headers.get("accept-encoding") || "",
+  ].join("|");
+  const digest = createHash("sha256").update(fingerprint || "anonymous").digest("hex").slice(0, 16);
+  return `anonymous:${digest}`;
 }
 
 /** Rate limit presets */
@@ -71,4 +78,5 @@ export const LIMITS = {
   upload: { limit: 30, windowSec: 60 * 60 },      // 30 uploads/hour per IP
   scene: { limit: 60, windowSec: 60 * 60 },        // 60 scene creates/hour per IP
   read: { limit: 300, windowSec: 60 * 60 },        // 300 scene reads/hour per IP
+  search: { limit: 120, windowSec: 60 * 60 },      // 120 docs searches/hour per IP
 } as const;

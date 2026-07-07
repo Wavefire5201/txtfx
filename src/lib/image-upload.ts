@@ -65,6 +65,13 @@ async function hashBlob(blob: Blob): Promise<string> {
     .join("");
 }
 
+async function magicBytes(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export interface UploadResult {
   publicUrl: string;
   hash: string;
@@ -73,11 +80,11 @@ export interface UploadResult {
 
 /** Hash a blob, get a presigned URL (or reuse an existing object), PUT it. */
 export async function uploadBlobToR2(blob: Blob): Promise<UploadResult> {
-  const hash = await hashBlob(blob);
+  const [hash, signature] = await Promise.all([hashBlob(blob), magicBytes(blob)]);
   const prepRes = await fetch("/api/upload-url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ hash, contentType: blob.type, size: blob.size }),
+    body: JSON.stringify({ hash, contentType: blob.type, size: blob.size, magicBytes: signature }),
   });
   if (!prepRes.ok) {
     const err = await prepRes.json().catch(() => ({ error: "Upload prepare failed" }));

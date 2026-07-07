@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">txtfx icon</title>
+  <desc id="desc">A dark square icon with green ASCII-inspired txtfx lettering.</desc>
+  <rect width="512" height="512" rx="96" fill="#0a0a0e"/>
+  <rect x="28" y="28" width="456" height="456" rx="72" fill="#101015" stroke="#7defa0" stroke-opacity=".34" stroke-width="10"/>
+  <g fill="#7defa0" opacity=".2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="28" font-weight="700">
+    <text x="76" y="100">* . +</text>
+    <text x="326" y="132">. #</text>
+    <text x="74" y="416"># +</text>
+    <text x="330" y="404">* .</text>
+  </g>
+  <g fill="#7defa0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="900">
+    <text x="82" y="230" font-size="102" letter-spacing="-7">txt</text>
+    <text x="132" y="348" font-size="132" letter-spacing="-9">fx</text>
+  </g>
+  <path d="M84 376h344" stroke="#7defa0" stroke-opacity=".38" stroke-width="10" stroke-linecap="round"/>
+</svg>
