@@ -1,24 +1,24 @@
 /* txtfx docs theme — loaded AFTER fumadocs-ui/style.css to override defaults.
-   Green accent (#7defa0) matching the editor UI. */
+   Palette matches the landing page tokens (graphite + mint, see globals.css). */
 
-/* Light mode */
+/* Light mode — same mint hue family, deepened for AA contrast on white */
 :root {
   --color-fd-background: hsl(0, 0%, 100%);
   --color-fd-foreground: hsl(240, 10%, 10%);
   --color-fd-muted: hsl(240, 5%, 96%);
-  --color-fd-muted-foreground: hsl(240, 5%, 40%);
+  --color-fd-muted-foreground: hsl(240, 4%, 38%);
   --color-fd-popover: hsl(0, 0%, 100%);
   --color-fd-popover-foreground: hsl(240, 10%, 10%);
   --color-fd-card: hsl(0, 0%, 98%);
   --color-fd-card-foreground: hsl(240, 10%, 10%);
   --color-fd-border: hsl(240, 5%, 88%);
-  --color-fd-primary: hsl(152, 60%, 36%);
+  --color-fd-primary: hsl(150, 55%, 28%);
   --color-fd-primary-foreground: hsl(0, 0%, 100%);
   --color-fd-secondary: hsl(240, 5%, 94%);
   --color-fd-secondary-foreground: hsl(240, 10%, 10%);
-  --color-fd-accent: hsl(152, 40%, 92%);
-  --color-fd-accent-foreground: hsl(152, 60%, 28%);
-  --color-fd-ring: hsl(152, 60%, 36%);
+  --color-fd-accent: hsl(150, 38%, 92%);
+  --color-fd-accent-foreground: hsl(150, 55%, 22%);
+  --color-fd-ring: hsl(150, 55%, 28%);
 }
 
 /* Docs wrapper — overrides global body background so light mode works */
@@ -28,23 +28,33 @@
   min-height: 100vh;
 }
 
-/* Dark mode */
+/* Dark mode — landing tokens: #0a0a0e graphite, #8fdcae mint */
 .dark {
-  --color-fd-background: hsl(240, 20%, 4%);
-  --color-fd-foreground: hsl(0, 0%, 93%);
-  --color-fd-muted: hsl(240, 10%, 10%);
-  --color-fd-muted-foreground: hsl(0, 0%, 55%);
-  --color-fd-popover: hsl(240, 10%, 10%);
-  --color-fd-popover-foreground: hsl(0, 0%, 87%);
-  --color-fd-card: hsl(240, 10%, 8%);
-  --color-fd-card-foreground: hsl(0, 0%, 98%);
-  --color-fd-border: hsl(0, 0%, 15%);
-  --color-fd-primary: hsl(142, 78%, 71%);
-  --color-fd-primary-foreground: hsl(0, 0%, 4%);
-  --color-fd-secondary: hsl(240, 10%, 12%);
-  --color-fd-secondary-foreground: hsl(0, 0%, 92%);
-  --color-fd-accent: hsl(150, 30%, 14%);
-  --color-fd-accent-foreground: hsl(142, 78%, 71%);
-  --color-fd-ring: hsl(142, 78%, 71%);
+  --color-fd-background: #0a0a0e;
+  --color-fd-foreground: #f0f1ee;
+  --color-fd-muted: #101015;
+  --color-fd-muted-foreground: #a2a7a0;
+  --color-fd-popover: #14141a;
+  --color-fd-popover-foreground: #f0f1ee;
+  --color-fd-card: #101015;
+  --color-fd-card-foreground: #f0f1ee;
+  --color-fd-border: rgba(255, 255, 255, 0.07);
+  --color-fd-primary: #8fdcae;
+  --color-fd-primary-foreground: #0c1710;
+  --color-fd-secondary: #14141a;
+  --color-fd-secondary-foreground: #f0f1ee;
+  --color-fd-accent: #17211b;
+  --color-fd-accent-foreground: #8fdcae;
+  --color-fd-ring: #8fdcae;
 }
 
+/* Subtle typographic refinements */
+.docs-wrapper h1,
+.docs-wrapper h2,
+.docs-wrapper h3 {
+  letter-spacing: -0.015em;
+}
+
+.docs-wrapper .prose :where(pre) {
+  border: 1px solid var(--color-fd-border);
+}

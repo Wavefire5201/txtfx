@@ -2,12 +2,13 @@
   "title": "Docs",
   "pages": [
     "index",
-    "---Features---",
+    "---Editor---",
     "effects",
     "ascii-settings",
     "masks",
     "timeline",
-    "---Sharing---",
+    "---Export & share---",
+    "exporting",
     "sharing",
     "embedding"
   ]

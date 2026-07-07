@@ -1,26 +1,46 @@
 ---
 title: Sharing
-description: Share your ASCII art scenes with others
+description: Generate a public link to a scene, or save it as a portable .txtfx file
+icon: ShareNetwork
 ---
 
-## Share Links
+This page covers share links and portable scene files.
 
-Click the **Share** button in the toolbar to generate a unique link. The link includes your image (uploaded to CDN) and all effect settings.
+## Share links
 
-When someone opens the link, they see your scene with all effects playing.
+Click **Share** in the toolbar to get a short link like `txtfx.app/s/abc12345`. Anyone who opens it sees your scene with all effects playing, rendered exactly as you see it.
 
-## How It Works
+<Callout type="warn" title="Shared scenes are public">
+Sharing uploads your image and scene settings to txtfx's servers. Anyone with the link can view the scene — do not share images you want to keep private.
+</Callout>
 
-1. Your image is compressed and uploaded to cloud storage (Cloudflare R2)
-2. The scene metadata (effects, settings) is saved to the database
-3. A short unique URL is generated
-4. If you share the same scene twice, you get the same link (dedup)
+## How it works
 
-## Scene Files
+<Steps>
+<Step>
+### Image upload
 
-You can also export scenes as `.txtfx` JSON files:
+Your image is compressed and uploaded to cloud storage (Cloudflare R2).
+</Step>
+<Step>
+### Scene metadata
+
+The effects and settings are saved to the database.
+</Step>
+<Step>
+### Short URL
+
+A unique id is generated for the `/s/<id>` page. Sharing the same scene twice returns the same link, so you never create duplicates.
+</Step>
+</Steps>
+
+Every shared scene page also has an **Embed** button for putting the scene on your own site — see [Embedding](/docs/embedding).
+
+## Scene files
+
+For a portable copy that stays on your machine, export the scene as a `.txtfx` JSON file instead:
+
 1. Click **Export** in the toolbar
-2. Choose **Export JSON**
-3. The file contains all settings and the image data
+2. Choose **Scene JSON (.txtfx)**
 
-To load a scene file, click **Open Scene** and select the `.txtfx` file.
+The file contains all settings and the image data. Load it later with **Open Scene** in the toolbar. See [Exporting](/docs/exporting) for the other formats.

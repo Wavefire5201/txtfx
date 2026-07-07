@@ -1,29 +1,46 @@
 ---
 title: Masks
-description: Paint masks to control where effects appear
+description: Paint foreground and background regions to control where effects appear
+icon: PaintBrush
 ---
 
-## What are Masks?
+This page covers painting masks and pointing effects at the regions you paint.
 
-Masks let you control which regions of the image effects apply to. Paint foreground and background regions, then set each effect to target one or the other.
+Masks split the image into a foreground and a background region. Each effect can then target one region — snow behind a subject, fire only on it, and so on.
 
-## Painting
+## Painting a mask
 
-- **Foreground brush** (`B`) — paint the foreground region (green tint)
-- **Background brush** (`N`) — paint the background region
-- **Brush size** — adjust with `[` and `]` keys or the slider
-- **Feather** — softness of the brush edge
+<Steps>
+<Step>
+### Pick a brush
 
-## Effect Regions
+Press `B` for the foreground brush or `N` for the background brush, or click them in the left panel.
+</Step>
+<Step>
+### Paint the region
 
-Each effect has a "Region" selector:
-- **Background** — effect only appears in unpainted areas (default)
-- **Foreground** — effect only appears in painted areas
-- **Both** — effect appears everywhere
+Paint over the image. Foreground strokes show as a tint. Adjust brush size with `[` and `]` or the slider, and edge softness with the **Feather** slider (0–20, default 4).
+</Step>
+<Step>
+### Point effects at a region
+
+In each effect's controls, set **Region** to **Foreground**, **Background**, or **Both**. New effects default to **Background**.
+</Step>
+</Steps>
+
+## Region options
+
+- **Background** — the effect only appears in unpainted areas (default)
+- **Foreground** — the effect only appears in painted areas
+- **Both** — the effect ignores the mask entirely
 
 ## Tips
 
-- Toggle mask visibility with `M` to see what you've painted
-- Use a large, feathered brush for soft transitions
-- Undo/redo works for mask strokes (Cmd/Ctrl+Z)
-- "Clear mask" in the tool panel removes all painting
+- Press `M` to toggle the mask overlay and check what you have painted.
+- Use a large, feathered brush for soft transitions between regions.
+- Mask strokes are undoable with `Cmd/Ctrl + Z`.
+- **Clear mask** in the left panel resets everything to background.
+
+<Callout type="warn" title="Clear mask is destructive">
+Clearing the mask resets the entire canvas to background and cannot be selectively undone from the confirmation dialog — painted foreground regions are lost.
+</Callout>

@@ -1,24 +1,48 @@
 ---
 title: Timeline
-description: Control playback and effect timing
+description: Playback controls, effect timing bars, and one-shot vs continuous modes
+icon: FilmStrip
 ---
 
-## Playback Controls
+This page covers the timeline at the bottom of the editor: playback, per-effect timing, and scrubbing.
 
-- **Play/Pause** — Space bar or the play button
-- **Skip to start** — rewinds and pauses
-- **Skip to end** — jumps to end and pauses
-- **Duration** — controls the loop length (default 10s)
+## Playback controls
 
-## Effect Bars
+- **Play / pause** — `Space` or the play button. If the playhead is at the end, `Space` restarts from the beginning.
+- **Jump to start / end** — `Home` and `End` (both pause playback), or the skip buttons.
+- **Duration** — sets the loop length in seconds (default 10).
 
-Each effect has a colored bar on the timeline showing when it's active. You can drag the start and end handles to adjust timing.
+## Effect bars
 
-## Effect Modes
+Each effect gets a colored bar showing when it is active during the loop.
 
-- **Continuous** — effect loops within its timeline range
-- **One-shot** — effect plays once and stops (good for typewriter, decode)
+<Steps>
+<Step>
+### Set the range
+
+Drag a bar's start and end handles to change when the effect runs. By default an effect spans the whole loop.
+</Step>
+<Step>
+### Fine-tune with the keyboard
+
+Focus a handle (click or `Tab` to it), then nudge it with `←` and `→`.
+</Step>
+<Step>
+### Choose a mode
+
+Set the effect to **Continuous** or **One-shot** in its controls.
+</Step>
+</Steps>
+
+## Effect modes
+
+- **Continuous** — the effect loops for as long as its bar is active.
+- **One-shot** — the effect plays once from the start of its bar and stops.
+
+<Callout title="One-shot suits reveal effects">
+Typewriter and Decode reveal the ASCII text over time. In one-shot mode they finish and hold, instead of restarting every loop.
+</Callout>
 
 ## Scrubbing
 
-Click anywhere on the timeline ruler to jump to that time. Drag while paused to scrub through the animation frame by frame.
+Click anywhere on the timeline ruler to jump to that time. Drag while paused to scrub frame by frame. Scrubbing is stable: effects are re-simulated deterministically from the scene seed, so the frame at a given time is always the same.

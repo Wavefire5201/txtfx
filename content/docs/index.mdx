@@ -1,36 +1,78 @@
 ---
-title: Getting Started
-description: Learn how to use txtfx to create animated ASCII art effects
+title: Getting started
+description: What txtfx is, how to build your first scene, and the full keyboard shortcut reference
+icon: Sparkle
 ---
 
-## What is txtfx?
+This page covers what txtfx does, how to create your first animated scene, and how the editor is laid out.
 
-txtfx is a real-time ASCII art engine that composites animated character effects over photographs. Upload an image, add effects, and share your creation.
+txtfx turns images into animated ASCII art. It converts a photo into a character grid, then composites animated effects — rain, fire, glitch, and more — on top. It is free, open source, and runs entirely in your browser. Rendering is deterministic: every effect is seeded, so the same scene always produces the same frames, in the preview and in every export.
 
-## Quick Start
+## Quick start
 
-1. **Open the editor** at [/editor](/editor)
-2. **Upload an image** — click or drag an image into the canvas
-3. **Add an effect** — click "Add Effect" in the right panel and choose one
-4. **Adjust settings** — use the sliders to tweak colors, speed, glow, and more
-5. **Share** — click the Share button to get a link
+<Steps>
+<Step>
+### Open the editor
 
-## Editor Layout
+Go to [/editor](/editor). No account or install is needed.
+</Step>
+<Step>
+### Upload an image
 
-- **Left panel** — Tools (brush, pan) and layer visibility toggles
-- **Center** — Canvas with your image and ASCII overlay
-- **Right panel** — ASCII settings, effect controls, presets
-- **Bottom** — Timeline with playback controls and effect bars
+Click the canvas or drag an image onto it. txtfx builds the ASCII grid from the image's brightness.
+</Step>
+<Step>
+### Add an effect
 
-## Keyboard Shortcuts
+Click **Add Effect** in the right panel and pick one of the 12 built-in effects. See the [effects reference](/docs/effects).
+</Step>
+<Step>
+### Adjust settings
+
+Use the sliders to tune colors, speed, and glow. Tweak the text overlay itself under [ASCII settings](/docs/ascii-settings).
+</Step>
+<Step>
+### Export or share
+
+Use **Export** for files ([PNG, GIF, WebM, APNG, HTML](/docs/exporting)) or **Share** for a [link](/docs/sharing) you can also [embed](/docs/embedding).
+</Step>
+</Steps>
+
+## Editor layout
+
+- **Left panel** — tools (select, brushes, pan), mask controls, and layer visibility toggles
+- **Center** — canvas with your image and the ASCII overlay
+- **Right panel** — ASCII settings, effect controls, and presets
+- **Bottom** — timeline with playback controls and per-effect timing bars
+
+## Keyboard shortcuts
+
+Shortcuts are ignored while you are typing in an input field.
 
 | Key | Action |
 |-----|--------|
-| `Space` | Play / Pause |
+| `Space` | Play / pause (restarts from the beginning if the playhead is at the end) |
+| `S` | Select tool |
 | `B` | Foreground brush |
 | `N` | Background brush |
 | `V` | Pan tool |
-| `M` | Toggle mask |
-| `[ ]` | Brush size |
+| `M` | Toggle mask overlay |
+| `[` / `]` | Decrease / increase brush size |
+| `Home` | Jump playhead to start (pauses) |
+| `End` | Jump playhead to end (pauses) |
 | `Cmd/Ctrl + Z` | Undo |
-| `Cmd/Ctrl + Shift + Z` | Redo |
+| `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y` | Redo |
+
+On the timeline, `←` / `→` nudge a focused effect-bar handle — see [Timeline](/docs/timeline).
+
+## Guides
+
+<Cards>
+  <Card href="/docs/effects" title="Effects" description="All 12 built-in effects with their parameters and defaults" />
+  <Card href="/docs/ascii-settings" title="ASCII settings" description="Font size, character ramp, blend mode, and the text overlay" />
+  <Card href="/docs/masks" title="Masks" description="Paint regions to control where effects appear" />
+  <Card href="/docs/timeline" title="Timeline" description="Playback, effect timing bars, and one-shot vs continuous modes" />
+  <Card href="/docs/exporting" title="Exporting" description="PNG, GIF, APNG, WebM/MP4, standalone HTML, and scene files" />
+  <Card href="/docs/sharing" title="Sharing" description="Generate a public link to your scene" />
+  <Card href="/docs/embedding" title="Embedding" description="Put a scene on your own site with a web component or inline snippet" />
+</Cards>

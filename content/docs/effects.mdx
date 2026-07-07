@@ -1,90 +1,175 @@
 ---
 title: Effects
-description: All available ASCII effects and their controls
+description: Reference for all 12 built-in effects, their parameters, and shared controls
+icon: MagicWand
 ---
 
-## Effect Types
+This page lists every built-in effect with its parameters, plus the controls shared by all effects.
 
-txtfx ships with 12 built-in effects. Each can be customized with sliders and supports multi-color palettes.
+txtfx ships with 12 effects. Add them from the right panel, stack as many as you like, and tune each one with sliders. Parameter changes apply live without resetting particle positions.
 
-### Twinkle
-Sparkling stars that pulse in and out. Great for night sky scenes.
-- **Star count** — number of stars (10–200)
-- **Speed** — pulse frequency
-- **Big star %** — chance of larger cross-shaped stars
-- **Glow radius** — size of the light bloom
+<Callout title="Deterministic by design">
+Every effect draws randomness from a per-scene seed instead of `Math.random`. The same scene renders identical frames every time — previews, loops, shared links, and exports all match exactly.
+</Callout>
 
-### Meteor
-Shooting stars with trailing tails.
-- **Angle** — direction of travel
-- **Trail length** — number of trail segments
-- **Interval** — time between spawns
+## Shared controls
 
-### Rain
-Falling rain drops.
-- **Density** — how many drops
-- **Speed** — fall speed range
-- **Wind** — horizontal drift
+Every effect has these controls in addition to its own parameters:
 
-### Snow
-Gentle snowfall with drift.
-- **Density** — flake count
-- **Speed** — fall speed
-- **Drift** — horizontal wobble amount
+- **Colors** — a multi-color palette per effect
+- **Color mode** — how the palette is applied:
+  - **Random** — each particle picks a random palette color
+  - **Cycle** — colors step through the palette in order
+  - **Gradient** — colors interpolate across the palette by lifecycle or position
+- **Glow radius** — size of the light bloom around effect characters (0–40)
+- **Region** — limit the effect to the masked foreground, background, or both (see [Masks](/docs/masks))
+- **Apply to ASCII** — instead of drawing its own characters, the effect colorizes the existing ASCII text, keeping the image's character structure visible
 
-### Fire
+## Effect reference
+
+Display names below match the **Add Effect** menu. Ranges are `min–max (default)`.
+
+<Accordions type="multiple">
+<Accordion title="Twinkle Stars">
+Sparkling stars that pulse in and out. Suits night skies and dark backgrounds.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Star count | 10–200 (50) |
+| Min speed | 0.1–2 (0.5) |
+| Max speed | 0.5–5 (2.3) |
+| Big star % | 0–1 (0.35) — chance of a larger cross-shaped star |
+| Glow radius | 0–40 (18) |
+</Accordion>
+
+<Accordion title="Meteors">
+Shooting stars with trailing tails, spawned at random intervals.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Angle | −180–0° (−75) |
+| Min interval (s) | 0.5–10 (3) |
+| Max interval (s) | 1–20 (7) |
+| Trail length | 5–50 (25) |
+| Glow radius | 0–40 (14) |
+</Accordion>
+
+<Accordion title="Rain">
+Falling raindrops with optional wind drift.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Density | 0.05–1 (0.3) |
+| Min speed | 5–30 (15) |
+| Max speed | 10–60 (35) |
+| Wind | −10–10 (0) |
+| Glow radius | 0–40 (10) |
+</Accordion>
+
+<Accordion title="Snow">
+Gentle snowfall with horizontal wobble.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Density | 0.02–0.5 (0.15) |
+| Min speed | 1–10 (3) |
+| Max speed | 3–20 (8) |
+| Drift | 0–5 (2) |
+| Wind | −10–10 (0) |
+| Glow radius | 0–40 (12) |
+</Accordion>
+
+<Accordion title="Fire">
 Rising embers from the bottom edge.
-- **Intensity** — spawn rate
-- **Height** — how far embers rise
-- **Spread** — horizontal scatter
 
-### Matrix
-Falling green code columns (Matrix-style).
-- **Density** — number of active columns
-- **Speed** — fall speed range
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Intensity | 0.1–1 (0.5) |
+| Height | 0.1–1 (0.3) — how far embers rise |
+| Spread | 0–5 (1.5) — horizontal scatter |
+| Flicker | 0–1 (0) |
+| Glow radius | 0–40 (16) |
+</Accordion>
 
-### Scanline
-Horizontal scan lines that sweep across the image.
-- **Count** — number of simultaneous scanlines
-- **Width** — thickness in rows
-- **Speed** — sweep speed
+<Accordion title="Matrix Rain">
+Falling code columns in the style of the Matrix.
 
-### Glitch
-Random rectangular glitch blocks.
-- **Frequency** — spawn rate
-- **Block size** — max block dimensions
-- **Intensity** — visual strength
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Density | 0.1–0.8 (0.4) |
+| Min speed | 2–10 (5) |
+| Max speed | 5–25 (14) |
+| Glow radius | 0–40 (10) |
+</Accordion>
 
-### Typewriter
-Reveals the ASCII text character by character.
-- **Speed** — characters per second
-- **Cursor** — cursor character style
+<Accordion title="Scanline">
+Horizontal scan lines sweeping down the image.
 
-### Decode
-Scrambles then reveals the ASCII text with random characters.
-- **Duration** — reveal time
-- **Settle time** — how long chars flicker before settling
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Speed | 1–20 (8) |
+| Line width | 1–8 (2) rows |
+| Line count | 1–5 (1) |
+| Brightness | 0.2–1 (1) |
+| Glow radius | 0–40 (16) |
+</Accordion>
 
-### Firework
-Bursting firework explosions.
-- **Particles** — number per burst
-- **Radius** — explosion size
-- **Interval** — time between bursts
+<Accordion title="Glitch">
+Random rectangular blocks of scrambled characters.
 
-### Custom Emitter
-A general-purpose particle emitter.
-- **Spawn rate** — particles per second
-- **Speed / Spread** — velocity range
-- **Lifetime** — how long particles live
-- **Characters** — custom character set
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Frequency (hz) | 0.1–5 (0.5) |
+| Block size | 2–20 (8) |
+| Density | 0.1–1 (0.6) |
+| Glow radius | 0–40 (0) |
+</Accordion>
 
-## Color Modes
+<Accordion title="Typewriter">
+Reveals the ASCII text character by character with a cursor. Pairs well with one-shot mode on the [timeline](/docs/timeline).
 
-Every effect supports three color modes:
-- **Random** — each particle picks a random color from the palette
-- **Cycle** — colors cycle through the palette in order
-- **Gradient** — colors interpolate across the palette based on lifecycle or position
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Speed (chars/s) | 10–500 (80) |
+| Cursor char | text (`_`) |
+| Glow radius | 0–40 (12) |
+</Accordion>
 
-## Apply to ASCII
+<Accordion title="Decode">
+Scrambles the ASCII text, then settles it into place. Also a good one-shot effect.
 
-Toggle "Apply to ASCII" on any effect to colorize the existing ASCII characters instead of drawing the effect's own characters. The effect's glow and color are applied directly to the base text, keeping the image's ASCII structure visible.
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Duration (s) | 0.5–5 (2.4) |
+| Settle time (s) | 0.1–1 (0.4) — how long characters flicker before settling |
+| Diagonal bias | 0–1 (0.7) — reveal sweeps diagonally instead of uniformly |
+</Accordion>
+
+<Accordion title="Firework">
+Bursting explosions at random positions and intervals.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Min interval (s) | 0.5–10 (3) |
+| Max interval (s) | 1–20 (5) |
+| Particles | 20–100 (50) per burst |
+| Radius | 8–40 (20) |
+| Glow radius | 0–40 (18) |
+</Accordion>
+
+<Accordion title="Custom Emitter">
+A general-purpose particle emitter — build your own effect from a character set, direction, and physics.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Characters | text (`*+.`) |
+| Spawn rate (/s) | 1–100 (10) |
+| Direction | −180–180° (−90, straight up) |
+| Spread | 0–180° (30) |
+| Speed | 1–50 (10) |
+| Gravity | −20–20 (0) |
+| Lifetime (s) | 0.2–5 (2) |
+| Spawn X / Y | 0–1 (0.5 / 1) — emitter position as a fraction of the grid |
+| Glow radius | 0–40 (14) |
+</Accordion>
+</Accordions>

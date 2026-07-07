@@ -1,35 +1,45 @@
 ---
-title: ASCII Settings
-description: Configure the ASCII text overlay appearance
+title: ASCII settings
+description: Configure the character grid — font size, spacing, color, blend mode, and the brightness ramp
+icon: TextAa
 ---
 
-## Font Size
+This page covers the settings that shape the ASCII text overlay itself, found in the right panel.
 
-Controls the size of the monospace characters. Smaller sizes = more characters = more detail. The grid automatically recalculates when you change font size.
+## Font size
 
-## Line Height
+Size of the monospace characters. Smaller characters mean a denser grid and more detail. The grid recalculates automatically when the font size changes.
 
-The vertical spacing between lines. Default is `0.78` (tight). Lower values pack lines closer together for a denser look.
+## Line height
 
-## Letter Spacing
+Vertical spacing between rows. The default is `0.78` — tighter than normal text, so rows pack together for a denser picture.
 
-Horizontal spacing between characters. Default is `0.06em`.
+## Letter spacing
+
+Horizontal spacing between characters. The default is `0.06em`.
 
 ## Color
 
-The base color of the ASCII text. Works in combination with the blend mode.
+Base color of the ASCII text. Works together with the blend mode below.
 
 ## Opacity
 
-How visible the ASCII layer is over the background image. Default is `0.38` for a subtle overlay.
+Visibility of the ASCII layer over the background image. The default is `0.38`, a subtle overlay. The background image also has its own opacity (default `0.86`) over a dark tint.
 
-## Blend Mode
+## Blend mode
 
 How the ASCII text composites with the background image:
-- **Screen** — additive blending, text lightens the image (default)
-- **Normal** — opaque text on top of the image
+
+- **Screen** — additive blending; text lightens the image (default)
+- **Normal** — opaque text drawn on top
 - **Multiply** — darkening blend
 
-## Character Ramp
+## Character ramp
 
-The set of characters used to represent brightness levels. Darker areas of the image use denser characters (like `#`, `@`), lighter areas use sparser ones (like `.`, ` `).
+The character set used to represent brightness. The default ramp is:
+
+```
+ .`,:;cbaO0%#@
+```
+
+Bright areas of the image map to the sparse characters at the start of the ramp (space, `.`), dark areas map to the dense characters at the end (`#`, `@`). Edit the ramp to change the texture of the whole image.
