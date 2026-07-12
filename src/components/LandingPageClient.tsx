@@ -1,25 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, GithubLogoIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, GithubLogoIcon, PlayIcon } from "@phosphor-icons/react";
 import { LandingAsciiDemo } from "@/components/LandingAsciiDemo";
 import { LandingFooterWordmark } from "@/components/LandingFooterWordmark";
-import {
-  emberTile,
-  maskTile,
-  orbTile,
-  rampTile,
-  waveTile,
-} from "@/lib/landing-ascii";
+import { LandingGalleryTile } from "@/components/LandingGalleryTile";
+import { maskTile, rampTile } from "@/lib/landing-ascii";
 
 const GITHUB_URL = "https://github.com/Wavefire5201/txtfx";
 
 const RAMP_TILE = rampTile();
 const MASK_TILE = maskTile();
+
+// Live gallery tiles reuse the effects-lab generators (all real editor
+// effects now), so "made with txtfx" actually animates the product.
 const GALLERY = [
-  { art: waveTile(), name: "wavefield", meta: "twinkle + scanline" },
-  { art: orbTile(), name: "orb study", meta: "glow + rain" },
-  { art: emberTile(), name: "ember ramp", meta: "fire + glitch" },
+  { id: "plasma", name: "plasma", meta: "interference field" },
+  { id: "orbit", name: "orbit", meta: "satellites + trails" },
+  { id: "aurora", name: "aurora", meta: "light curtains" },
 ];
 
 const FEATURES = [
@@ -29,7 +28,7 @@ const FEATURES = [
   },
   {
     title: "Layered effects",
-    body: "Stack twinkle, rain, fire, scanline, typewriter, and more — 12 effects, each with its own controls.",
+    body: "Stack twinkle, rain, fire, plasma, aurora, and more — 18 effects, each with its own controls.",
   },
   {
     title: "Mask painting",
@@ -63,6 +62,10 @@ const STEPS = [
 const EXPORT_FORMATS = ["PNG", "GIF", "WebM", "MP4", "APNG", "HTML"];
 
 export function LandingPageClient() {
+  const [fx, setFx] = useState({ twinkle: true, rain: true, lightning: false });
+  const toggleFx = (key: keyof typeof fx) =>
+    setFx((prev) => ({ ...prev, [key]: !prev[key] }));
+
   return (
     <div className="landing-page">
       <nav className="landing-nav" aria-label="Main">
@@ -79,6 +82,9 @@ export function LandingPageClient() {
         >
           <GithubLogoIcon size={19} weight="regular" />
         </a>
+        <Link href="/effects" className="landing-nav-link">
+          Effects
+        </Link>
         <Link href="/docs" className="landing-nav-link">
           Docs
         </Link>
@@ -97,11 +103,15 @@ export function LandingPageClient() {
             shareable ASCII animation.
           </p>
           <div className="landing-cta-row">
-            <Link href="/editor" className="landing-cta">
-              Open Editor
-              <ArrowRightIcon size={16} weight="bold" />
+            <Link href="/editor?example=1" className="landing-cta">
+              <PlayIcon size={14} weight="fill" />
+              Try with example
             </Link>
-            <Link href="/docs" className="landing-cta-secondary">
+            <Link href="/editor" className="landing-cta-secondary">
+              Open empty editor
+              <ArrowRightIcon size={14} weight="bold" />
+            </Link>
+            <Link href="/docs" className="landing-cta-tertiary">
               View Docs
             </Link>
           </div>
@@ -111,24 +121,59 @@ export function LandingPageClient() {
           </p>
         </div>
 
+        <div className="landing-demo-col">
         <div className="landing-demo-panel">
           <div className="landing-demo-head">
             <span className="landing-demo-file">moonrise.png → ascii</span>
             <span className="landing-demo-dims">64×22 · seed 5201</span>
           </div>
           <div className="landing-demo-screen">
-            <LandingAsciiDemo />
+            <LandingAsciiDemo enabled={fx} />
           </div>
           <div className="landing-demo-foot">
-            <div className="landing-demo-chips" aria-hidden="true">
-              <span className="landing-chip is-on">twinkle</span>
-              <span className="landing-chip is-on">rain</span>
-              <span className="landing-chip">fire</span>
+            <div className="landing-demo-chips">
+              {(["twinkle", "rain", "lightning"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={"landing-chip" + (fx[key] ? " is-on" : "")}
+                  aria-pressed={fx[key]}
+                  onClick={() => toggleFx(key)}
+                >
+                  {key}
+                </button>
+              ))}
             </div>
             <div className="landing-demo-timeline" aria-hidden="true">
               <span className="landing-demo-playhead" />
             </div>
             <span className="landing-demo-loop">loop · 8s</span>
+          </div>
+        </div>
+          <div className="landing-demo-hint" aria-hidden="true">
+            <svg
+              className="landing-demo-hint-arrow"
+              viewBox="0 0 96 104"
+              width="84"
+              height="92"
+              fill="none"
+            >
+              <path
+                d="M86 96 C 66 94, 52 84, 48 66 C 45 48, 60 44, 58 58 C 56 70, 40 68, 38 54 C 36 38, 34 24, 26 10"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M26 10 L 18 21 M26 10 L 38 15"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="landing-demo-hint-text">try toggling<br />the effects</span>
           </div>
         </div>
       </header>
@@ -164,7 +209,7 @@ export function LandingPageClient() {
                 </div>
                 <div className="landing-layer">
                   <span className="landing-layer-dot" />
-                  fire
+                  lightning
                   <span className="landing-layer-mode">off</span>
                 </div>
               </div>
@@ -257,10 +302,11 @@ export function LandingPageClient() {
         </p>
         <div className="landing-gallery">
           {GALLERY.map((item) => (
-            <figure key={item.name} className="landing-gallery-item">
-              <pre className="landing-tile-art" aria-hidden="true">
-                {item.art}
-              </pre>
+            <figure key={item.id} className="landing-gallery-item">
+              <LandingGalleryTile
+                effectId={item.id}
+                label={`Animated ${item.name} example made with txtfx`}
+              />
               <figcaption className="landing-gallery-caption">
                 <span>{item.name}</span>
                 <span className="landing-gallery-meta">{item.meta}</span>
@@ -280,11 +326,15 @@ export function LandingPageClient() {
           scenes render in your browser and every export is yours to keep.
         </p>
         <div className="landing-cta-row landing-cta-center">
-          <Link href="/editor" className="landing-cta">
-            Open Editor
-            <ArrowRightIcon size={16} weight="bold" />
+          <Link href="/editor?example=1" className="landing-cta">
+            <PlayIcon size={14} weight="fill" />
+            Try with example
           </Link>
-          <Link href="/docs" className="landing-cta-secondary">
+          <Link href="/editor" className="landing-cta-secondary">
+            Open empty editor
+            <ArrowRightIcon size={14} weight="bold" />
+          </Link>
+          <Link href="/docs" className="landing-cta-tertiary">
             View Docs
           </Link>
         </div>

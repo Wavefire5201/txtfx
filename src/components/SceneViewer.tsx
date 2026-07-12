@@ -15,14 +15,20 @@ export interface SceneViewerProps {
 export function SceneViewer({ html, id, chrome = true }: SceneViewerProps) {
   const [copied, setCopied] = useState<"" | "link" | "embed">("");
 
+  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/s/${id}` : "";
+
   function copy(kind: "link" | "embed") {
-    const origin = window.location.origin;
     const text =
-      kind === "link" ? `${origin}/s/${id}` : webComponentSnippet(id, origin);
+      kind === "link" ? shareUrl : webComponentSnippet(id, window.location.origin);
     navigator.clipboard.writeText(text).then(() => {
       setCopied(kind);
       setTimeout(() => setCopied(""), 1500);
     });
+  }
+
+  function shareToTwitter() {
+    const url = `https://x.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent("ASCII art animation made with txtfx")}`;
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -51,6 +57,9 @@ export function SceneViewer({ html, id, chrome = true }: SceneViewerProps) {
           </button>
           <button onClick={() => copy("embed")} style={btn}>
             {copied === "embed" ? "Copied!" : "Embed"}
+          </button>
+          <button onClick={shareToTwitter} style={btn}>
+            Share on X
           </button>
         </div>
       )}

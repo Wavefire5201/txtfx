@@ -8,7 +8,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL, absoluteUrl } from "
 
 const jakartaSans = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"],
 });
 
 // Trialing Commit Mono (commitmono.com, MIT) as the mono face. It claims the
@@ -102,6 +102,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${jakartaSans.variable} ${commitMono.variable}`} suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {process.env.NEXT_PUBLIC_R2_PUBLIC_URL && (
+          <link rel="preconnect" href={process.env.NEXT_PUBLIC_R2_PUBLIC_URL} />
+        )}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('txtfx-theme');if(t==='light'||(!t&&window.matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light-mode')}}}catch(e){}})()`,
+          }}
+        />
+      </head>
       <body>
         <RootProvider
           theme={{ defaultTheme: "dark" }}

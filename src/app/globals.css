@@ -53,6 +53,20 @@ body {
   color: var(--lp-text);
 }
 
+html.light-mode .landing {
+  --lp-bg: #f8f9fa;
+  --lp-surface: #ffffff;
+  --lp-surface-2: #f1f3f5;
+  --lp-border: rgba(0, 0, 0, 0.08);
+  --lp-text: #1a1a2e;
+  --lp-text-2: #4a4a5e;
+  --lp-text-3: #6e6e82;
+  --lp-mint: #1a8a44;
+  --lp-mint-ink: #e8f8ee;
+  --lp-mint-dim: rgba(26, 138, 68, 0.10);
+  --lp-ascii: #8a8a9e;
+}
+
 .landing :focus-visible {
   outline: 2px solid var(--lp-mint);
   outline-offset: 2px;
@@ -222,6 +236,22 @@ body {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
+.landing-cta-tertiary {
+  display: inline-flex;
+  align-items: center;
+  color: var(--lp-text-2);
+  padding: 10px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 6px;
+  transition: color 0.2s;
+}
+
+.landing-cta-tertiary:hover {
+  color: var(--lp-text);
+}
+
 /* Hero demo panel */
 
 .landing-demo-panel {
@@ -314,6 +344,22 @@ body {
   background: var(--lp-mint-dim);
 }
 
+button.landing-chip {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+button.landing-chip.is-on {
+  background: var(--lp-mint-dim);
+}
+
+button.landing-chip:focus-visible {
+  outline: 2px solid var(--lp-mint);
+  outline-offset: 2px;
+}
+
 .landing-demo-timeline {
   position: relative;
   flex: 1;
@@ -344,6 +390,51 @@ body {
 
 .landing-demo-loop {
   white-space: nowrap;
+}
+
+/* Hand-drawn "try toggling the effects" annotation pointing at the chips */
+
+.landing-demo-col {
+  position: relative;
+  min-width: 0;
+}
+
+.landing-demo-hint {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--lp-mint);
+  transform: rotate(-3deg);
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+.landing-demo-hint-arrow {
+  flex: none;
+  opacity: 0.85;
+  animation: landing-hint-bob 2.6s ease-in-out infinite;
+}
+
+.landing-demo-hint-text {
+  font-family: var(--lp-mono);
+  font-size: 13px;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  margin-top: 44px;
+  white-space: nowrap;
+}
+
+@keyframes landing-hint-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
 /* Sections */
@@ -591,15 +682,39 @@ body {
   overflow: hidden;
 }
 
-.landing-gallery-item .landing-tile-art {
-  display: block;
-  padding: 16px;
-  background: #0c0c11;
-  font-size: 3.1cqw;
-}
-
 .landing-gallery-item {
   container-type: inline-size;
+}
+
+.landing-gallery-canvas {
+  position: relative;
+  background: #0c0c11;
+  padding: 14px 0;
+}
+
+.landing-gallery-base,
+.landing-gallery-fx {
+  font-family: var(--lp-mono);
+  /* 38 columns × 0.6em char width + side padding = fills the tile. */
+  font-size: 3.9cqw;
+  line-height: 1.28;
+  letter-spacing: 0;
+  white-space: pre;
+  margin: 0;
+  padding: 0 10px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.landing-gallery-base {
+  color: var(--lp-ascii);
+}
+
+.landing-gallery-fx {
+  position: absolute;
+  inset: 0;
+  color: var(--lp-mint);
+  opacity: 0.85;
 }
 
 .landing-gallery-caption {
@@ -854,6 +969,26 @@ body {
   margin-left: 8px;
 }
 
+.showcase-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-family: var(--lp-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  color: var(--lp-mint);
+  background: var(--lp-mint-dim);
+  border: 1px solid rgba(143, 220, 174, 0.3);
+}
+
+/* Inline badge inside prose (the intro paragraph) sits on the text baseline. */
+.showcase-intro .showcase-badge {
+  vertical-align: baseline;
+}
+
 .showcase-outro {
   border-top: 1px solid var(--lp-border);
   display: flex;
@@ -902,6 +1037,11 @@ body {
     margin-inline: auto;
   }
 
+  /* Stacked layout has no room below the panel — drop the annotation. */
+  .landing-demo-hint {
+    display: none;
+  }
+
   .landing-steps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -912,8 +1052,9 @@ body {
     margin-inline: auto;
   }
 
-  .landing-gallery-item .landing-tile-art {
-    font-size: clamp(10px, 3.1cqw, 14px);
+  .landing-gallery-base,
+  .landing-gallery-fx {
+    font-size: clamp(9px, 3.9cqw, 15px);
   }
 }
 
@@ -960,8 +1101,13 @@ body {
   }
 
   .landing-cta,
-  .landing-cta-secondary {
+  .landing-cta-secondary,
+  .landing-cta-tertiary {
     transition: none;
+  }
+
+  .landing-demo-hint-arrow {
+    animation: none;
   }
 }
 
@@ -975,6 +1121,15 @@ body {
   padding: 24px;
   background: var(--background);
   color: var(--foreground);
+}
+
+html.light-mode .app-fallback {
+  --background: #f8f9fa;
+  --foreground: #1a1a2e;
+  --foreground-dim: #5a5a72;
+  --accent: #1a8a44;
+  --accent-bg: #d4f0e0;
+  --border-subtle: rgba(0, 0, 0, 0.08);
 }
 
 .app-fallback__panel {
