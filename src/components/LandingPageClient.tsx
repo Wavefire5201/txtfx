@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, GithubLogoIcon, PlayIcon } from "@phosphor-icons/react";
+import { GithubLogoIcon, PlayIcon } from "@phosphor-icons/react";
 import { LandingAsciiDemo } from "@/components/LandingAsciiDemo";
 import { LandingFooterWordmark } from "@/components/LandingFooterWordmark";
 import { LandingGalleryTile } from "@/components/LandingGalleryTile";
@@ -108,48 +108,43 @@ export function LandingPageClient() {
               Try with example
             </Link>
             <Link href="/editor" className="landing-cta-secondary">
-              Open empty editor
-              <ArrowRightIcon size={14} weight="bold" />
-            </Link>
-            <Link href="/docs" className="landing-cta-tertiary">
-              View Docs
+              Start blank
             </Link>
           </div>
           <p className="landing-hero-note">
-            <span>Free and open source</span> · <span>No account needed</span>{" "}
-            · <span>Runs in your browser</span>
+            <span>Free and Open Source</span> · <span>No account</span> · <span>Browser based</span>
           </p>
         </div>
 
         <div className="landing-demo-col">
-        <div className="landing-demo-panel">
-          <div className="landing-demo-head">
-            <span className="landing-demo-file">moonrise.png → ascii</span>
-            <span className="landing-demo-dims">64×22 · seed 5201</span>
-          </div>
-          <div className="landing-demo-screen">
-            <LandingAsciiDemo enabled={fx} />
-          </div>
-          <div className="landing-demo-foot">
-            <div className="landing-demo-chips">
-              {(["twinkle", "rain", "lightning"] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={"landing-chip" + (fx[key] ? " is-on" : "")}
-                  aria-pressed={fx[key]}
-                  onClick={() => toggleFx(key)}
-                >
-                  {key}
-                </button>
-              ))}
+          <div className="landing-demo-panel">
+            <div className="landing-demo-head">
+              <span className="landing-demo-file">moonrise.png → ascii</span>
+              <span className="landing-demo-dims">64×22 · seed 5201</span>
             </div>
-            <div className="landing-demo-timeline" aria-hidden="true">
-              <span className="landing-demo-playhead" />
+            <div className="landing-demo-screen">
+              <LandingAsciiDemo enabled={fx} />
             </div>
-            <span className="landing-demo-loop">loop · 8s</span>
+            <div className="landing-demo-foot">
+              <div className="landing-demo-chips">
+                {(["twinkle", "rain", "lightning"] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={"landing-chip" + (fx[key] ? " is-on" : "")}
+                    aria-pressed={fx[key]}
+                    onClick={() => toggleFx(key)}
+                  >
+                    {key}
+                  </button>
+                ))}
+              </div>
+              <div className="landing-demo-timeline" aria-hidden="true">
+                <span className="landing-demo-playhead" />
+              </div>
+              <span className="landing-demo-loop">loop · 8s</span>
+            </div>
           </div>
-        </div>
           <div className="landing-demo-hint" aria-hidden="true">
             <svg
               className="landing-demo-hint-arrow"
@@ -331,11 +326,7 @@ export function LandingPageClient() {
             Try with example
           </Link>
           <Link href="/editor" className="landing-cta-secondary">
-            Open empty editor
-            <ArrowRightIcon size={14} weight="bold" />
-          </Link>
-          <Link href="/docs" className="landing-cta-tertiary">
-            View Docs
+            Start blank
           </Link>
         </div>
       </section>

@@ -166,8 +166,7 @@ export function EffectsShowcaseClient() {
           A gallery of txtfx effects rendered in real time over the same sample
           scene. The ones marked <span className="showcase-badge">in editor</span>{" "}
           are in the effect selector right now — the rest are experiments still
-          on the workbench. Every one is seeded and deterministic (no{" "}
-          <code>Math.random</code>), so what you see here is exactly what
+          on the workbench. Every one is seeded and deterministic, so what you see here is exactly what
           exports.
         </p>
         <p className="showcase-legend" aria-hidden="true">

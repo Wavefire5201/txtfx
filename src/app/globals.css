@@ -104,8 +104,7 @@ html.light-mode .landing {
 .landing-logo {
   font-family: var(--lp-mono);
   font-weight: 700;
-  font-size: 17px;
-  letter-spacing: 0.06em;
+  font-size: 18px;
   color: var(--lp-text);
   text-decoration: none;
   margin-right: 8px;
@@ -188,6 +187,7 @@ html.light-mode .landing {
 
 .landing-cta-row {
   display: flex;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 6px;
@@ -234,22 +234,6 @@ html.light-mode .landing {
 .landing-cta-secondary:hover {
   background: var(--hover-bg);
   border-color: rgba(255, 255, 255, 0.16);
-}
-
-.landing-cta-tertiary {
-  display: inline-flex;
-  align-items: center;
-  color: var(--lp-text-2);
-  padding: 10px 8px;
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-  border-radius: 6px;
-  transition: color 0.2s;
-}
-
-.landing-cta-tertiary:hover {
-  color: var(--lp-text);
 }
 
 /* Hero demo panel */
@@ -971,7 +955,8 @@ button.landing-chip:focus-visible {
 
 .showcase-badge {
   display: inline-block;
-  margin-left: 8px;
+  /*margin-left: 8px;*/
+  margin-right: 2px;
   padding: 1px 7px;
   border-radius: 5px;
   font-family: var(--lp-mono);
@@ -1101,8 +1086,7 @@ button.landing-chip:focus-visible {
   }
 
   .landing-cta,
-  .landing-cta-secondary,
-  .landing-cta-tertiary {
+  .landing-cta-secondary {
     transition: none;
   }
 
