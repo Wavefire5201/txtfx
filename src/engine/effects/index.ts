@@ -11,6 +11,12 @@ import { TypewriterEffect } from "./typewriter";
 import { DecodeEffect } from "./decode";
 import { FireworkEffect } from "./firework";
 import { CustomEmitterEffect } from "./custom-emitter";
+import { PlasmaEffect } from "./plasma";
+import { AuroraEffect } from "./aurora";
+import { LifeEffect } from "./life";
+import { SpiralEffect } from "./spiral";
+import { OrbitEffect } from "./orbit";
+import { LightningEffect } from "./lightning";
 
 const EFFECT_CONSTRUCTORS: Record<EffectType, new () => AsciiEffect> = {
   twinkle: TwinkleEffect,
@@ -25,6 +31,12 @@ const EFFECT_CONSTRUCTORS: Record<EffectType, new () => AsciiEffect> = {
   decode: DecodeEffect,
   firework: FireworkEffect,
   "custom-emitter": CustomEmitterEffect,
+  plasma: PlasmaEffect,
+  aurora: AuroraEffect,
+  life: LifeEffect,
+  spiral: SpiralEffect,
+  orbit: OrbitEffect,
+  lightning: LightningEffect,
 };
 
 export function createEffect(type: EffectType | string): AsciiEffect {
@@ -48,6 +60,12 @@ export const EFFECT_LABELS: Record<EffectType, { label: string; icon: string }> 
   decode: { label: "Decode", icon: "\uD83D\uDD13" },
   firework: { label: "Firework", icon: "\uD83C\uDF86" },
   "custom-emitter": { label: "Custom Emitter", icon: "\u2699\uFE0F" },
+  plasma: { label: "Plasma", icon: "\uD83C\uDF0A" },
+  aurora: { label: "Aurora", icon: "\uD83C\uDF0C" },
+  life: { label: "Game of Life", icon: "\uD83E\uDDEC" },
+  spiral: { label: "Spiral", icon: "\uD83C\uDF00" },
+  orbit: { label: "Orbit", icon: "\uD83E\uDE90" },
+  lightning: { label: "Lightning", icon: "\u26A1" },
 };
 
 export { type AsciiEffect, type EffectType, type EffectCell, type GridInfo, type MaskGrid } from "./types";

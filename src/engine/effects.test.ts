@@ -36,6 +36,12 @@ const ALL_EFFECT_TYPES: EffectType[] = [
   "decode",
   "firework",
   "custom-emitter",
+  "plasma",
+  "aurora",
+  "life",
+  "spiral",
+  "orbit",
+  "lightning",
 ];
 
 // ---------------------------------------------------------------------------

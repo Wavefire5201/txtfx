@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
 import { EffectsShowcaseClient } from "@/components/EffectsShowcaseClient";
+import { absoluteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Effects lab",
+  title: "Effects gallery",
   description:
-    "Live prototypes of candidate txtfx effects — transforms, generative fields, overlays, and objects — before they land in the editor.",
-  // Working page for choosing which effects to build; keep it out of search.
-  robots: { index: false, follow: false },
+    "Every txtfx effect running live over the same sample scene — layered effects, generative fields, overlays, and objects, all seeded and deterministic.",
+  alternates: { canonical: "/effects" },
+  openGraph: {
+    title: "txtfx effects gallery",
+    description:
+      "Every txtfx effect running live — layered effects, generative fields, overlays, and objects.",
+    url: absoluteUrl("/effects"),
+  },
 };
 
 export default function EffectsShowcasePage() {

@@ -57,7 +57,11 @@ function EffectCard({
       <div className="showcase-card-text">
         <h3 className="landing-h3">
           {def.name}
-          <span className="showcase-card-id">{def.id}</span>
+          {def.inEditor ? (
+            <span className="showcase-badge">in editor</span>
+          ) : (
+            <span className="showcase-card-id">{def.id}</span>
+          )}
         </h3>
         <p className="landing-body">{def.tagline}</p>
       </div>
@@ -156,14 +160,15 @@ export function EffectsShowcaseClient() {
       <header className="showcase-header">
         <p className="landing-eyebrow">Effects lab</p>
         <h1 className="landing-h2 showcase-title">
-          Candidate effects, running live.
+          Every effect, running live.
         </h1>
         <p className="landing-body showcase-intro">
-          Twenty effect prototypes that are not in the editor yet. Every card
-          renders in real time over the same sample scene — the point of this
-          page is to decide which ones earn a place in the effect selector.
-          Each prototype follows the engine&apos;s rules already: seeded,
-          deterministic, no <code>Math.random</code>.
+          A gallery of txtfx effects rendered in real time over the same sample
+          scene. The ones marked <span className="showcase-badge">in editor</span>{" "}
+          are in the effect selector right now — the rest are experiments still
+          on the workbench. Every one is seeded and deterministic (no{" "}
+          <code>Math.random</code>), so what you see here is exactly what
+          exports.
         </p>
         <p className="showcase-legend" aria-hidden="true">
           <span className="showcase-legend-gray">gray = base / image layer</span>
@@ -195,9 +200,8 @@ export function EffectsShowcaseClient() {
 
       <section className="landing-section showcase-outro">
         <p className="landing-body">
-          Seen one you want? Effects get ported into{" "}
-          <code>src/engine/effects/</code> with the standard init/update
-          contract, snapshot tests, and a params panel.
+          The in-editor effects are ready to use now — open one over your own
+          image, tune it, and export. The experiments are next in line.
         </p>
         <div className="landing-cta-row">
           <Link href="/editor" className="landing-cta">

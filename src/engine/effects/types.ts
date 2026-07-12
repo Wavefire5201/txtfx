@@ -18,6 +18,25 @@ export interface MaskGrid {
 }
 
 /**
+ * Per-cell view of the source image, registered to the ASCII grid, so effects
+ * can read the picture they're drawn over (spawn by brightness, flow along
+ * edges) instead of ignoring it. A pure function of (image, grid, ascii
+ * config): same inputs => same field, so effects that consume it stay
+ * deterministic. Injected via a `setImageField` method (duck-typed, like
+ * `setBaseText`) — effects that don't implement it behave exactly as before.
+ */
+export interface ImageField {
+  cols: number;
+  rows: number;
+  /** Tone-mapped luminance 0..1 at the cell (matches the glyph shown there). */
+  lumAt(row: number, col: number): number;
+  /** Sobel gradient X (points toward brighter cells), in normalized units. */
+  gradXAt(row: number, col: number): number;
+  /** Sobel gradient Y (points toward brighter cells; +Y is screen-down). */
+  gradYAt(row: number, col: number): number;
+}
+
+/**
  * Readable cell shape used at boundaries and in tests. Hot paths use
  * CellBuffer (struct-of-arrays with packed colors/code points) instead.
  */
@@ -69,4 +88,10 @@ export type EffectType =
   | "typewriter"
   | "decode"
   | "firework"
-  | "custom-emitter";
+  | "custom-emitter"
+  | "plasma"
+  | "aurora"
+  | "life"
+  | "spiral"
+  | "orbit"
+  | "lightning";

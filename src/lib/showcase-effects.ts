@@ -29,6 +29,8 @@ export interface ShowcaseEffectDef {
   name: string;
   tagline: string;
   category: "transform" | "field" | "overlay" | "object";
+  /** True once this effect has been ported into the editor's effect selector. */
+  inEditor?: boolean;
   create: (cols: number, rows: number) => FrameFn;
 }
 
@@ -311,6 +313,7 @@ const wipe: ShowcaseEffectDef = {
 
 const plasma: ShowcaseEffectDef = {
   id: "plasma",
+  inEditor: true,
   name: "Plasma",
   tagline: "The classic demoscene interference field, in ramp characters.",
   category: "field",
@@ -415,6 +418,7 @@ const staticNoise: ShowcaseEffectDef = {
 
 const life: ShowcaseEffectDef = {
   id: "life",
+  inEditor: true,
   name: "Life",
   tagline: "Conway's Game of Life runs in the grid, reseeding when it settles.",
   category: "field",
@@ -498,6 +502,7 @@ function dimmedBase(img: Float32Array, cols: number, rows: number): string {
 
 const aurora: ShowcaseEffectDef = {
   id: "aurora",
+  inEditor: true,
   name: "Aurora",
   tagline: "Curtains of light drift and fold across the top of the frame.",
   category: "overlay",
@@ -527,6 +532,7 @@ const aurora: ShowcaseEffectDef = {
 
 const spiral: ShowcaseEffectDef = {
   id: "spiral",
+  inEditor: true,
   name: "Spiral",
   tagline: "Twin arms rotate around the image like slow radar.",
   category: "overlay",
@@ -555,6 +561,7 @@ const spiral: ShowcaseEffectDef = {
 
 const orbit: ShowcaseEffectDef = {
   id: "orbit",
+  inEditor: true,
   name: "Orbit",
   tagline: "Satellites circle the subject leaving short trails.",
   category: "overlay",
@@ -590,6 +597,7 @@ const orbit: ShowcaseEffectDef = {
 
 const lightning: ShowcaseEffectDef = {
   id: "lightning",
+  inEditor: true,
   name: "Lightning",
   tagline: "A bolt forks down the frame every few seconds, then afterglows.",
   category: "overlay",
@@ -682,6 +690,148 @@ const donut: ShowcaseEffectDef = {
   },
 };
 
+/* ---------------- more fields ---------------- */
+
+const rings: ShowcaseEffectDef = {
+  id: "rings",
+  name: "Rings",
+  tagline: "Concentric shock rings pulse outward from the center and fade.",
+  category: "field",
+  create(cols, rows) {
+    const cx = cols / 2;
+    const cy = rows / 2;
+    return (t) =>
+      renderField(cols, rows, (c, r) => {
+        const d = Math.hypot(c - cx, (r - cy) * 2);
+        const wave = 0.5 + 0.5 * Math.sin(d * 0.6 - t * 3);
+        return Math.pow(wave, 4) * Math.min(1, d / 3);
+      });
+  },
+};
+
+const kaleidoscope: ShowcaseEffectDef = {
+  id: "kaleido",
+  name: "Kaleidoscope",
+  tagline: "A plasma field folded into mirrored wedges.",
+  category: "field",
+  create(cols, rows) {
+    const cx = cols / 2;
+    const cy = rows / 2;
+    return (t) =>
+      renderField(cols, rows, (c, r) => {
+        let dx = Math.abs(c - cx);
+        let dy = Math.abs((r - cy) * 2);
+        if (dy > dx) [dx, dy] = [dy, dx]; // fold across the diagonal
+        const v =
+          Math.sin(dx * 0.35 + t) +
+          Math.sin(dy * 0.5 - t * 0.7) +
+          Math.sin((dx + dy) * 0.2 + t * 0.5);
+        return 0.5 + v / 6;
+      });
+  },
+};
+
+const voronoi: ShowcaseEffectDef = {
+  id: "voronoi",
+  name: "Voronoi",
+  tagline: "Cells claim territory around drifting sites; the borders glow.",
+  category: "field",
+  create(cols, rows) {
+    const rng = mulberry32(0x0d0e);
+    const sites = Array.from({ length: 7 }, () => ({
+      sx: 0.4 + rng() * 0.8,
+      sy: 0.4 + rng() * 0.8,
+      ph: rng() * Math.PI * 2,
+    }));
+    return (t) =>
+      renderField(cols, rows, (c, r) => {
+        let best = 1e9;
+        let second = 1e9;
+        for (const s of sites) {
+          const sx = cols * (0.15 + 0.7 * (0.5 + 0.5 * Math.sin(t * s.sx + s.ph)));
+          const sy = rows * (0.15 + 0.7 * (0.5 + 0.5 * Math.cos(t * s.sy + s.ph)));
+          const d = Math.hypot(c - sx, r - sy);
+          if (d < best) {
+            second = best;
+            best = d;
+          } else if (d < second) {
+            second = d;
+          }
+        }
+        return Math.max(0, 1 - (second - best) / 2) * 0.9;
+      });
+  },
+};
+
+/* ---------------- more overlays ---------------- */
+
+const starfield: ShowcaseEffectDef = {
+  id: "starfield",
+  name: "Starfield",
+  tagline: "Warp-speed stars streak outward from a vanishing point.",
+  category: "overlay",
+  create(cols, rows) {
+    const img = buildShowcaseBase(cols, rows);
+    const rng = mulberry32(0x57a4);
+    const stars = Array.from({ length: 44 }, () => ({
+      ang: rng() * Math.PI * 2,
+      phase: rng(),
+      speed: 0.3 + rng() * 0.7,
+    }));
+    const cx = cols / 2;
+    const cy = rows / 2;
+    const maxd = Math.hypot(cx, cy * 2);
+    const chars = [".", "+", "*", "o"];
+    return (t) => {
+      const base = dimmedBase(img, cols, rows);
+      const fx = emptyLines(cols, rows);
+      for (const s of stars) {
+        const prog = (s.phase + t * s.speed * 0.35) % 1;
+        const d = prog * prog * maxd; // accelerate as they fly out
+        const c = Math.round(cx + Math.cos(s.ang) * d);
+        const r = Math.round(cy + (Math.sin(s.ang) * d) / 2);
+        if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+        fx[r][c] = chars[Math.min(3, Math.floor(prog * 4))];
+      }
+      return { base, fx: joinLines(fx) };
+    };
+  },
+};
+
+const worms: ShowcaseEffectDef = {
+  id: "worms",
+  name: "Worms",
+  tagline: "Glyph trails wander the frame on lazy sine paths.",
+  category: "overlay",
+  create(cols, rows) {
+    const img = buildShowcaseBase(cols, rows);
+    const rng = mulberry32(0x0303);
+    const ws = Array.from({ length: 6 }, () => ({
+      y0: rng() * rows,
+      amp: 1 + rng() * 3,
+      freq: 0.2 + rng() * 0.3,
+      speed: 3 + rng() * 4,
+      phase: rng() * Math.PI * 2,
+    }));
+    const trail = ["@", "o", "+", "."];
+    return (t) => {
+      const base = dimmedBase(img, cols, rows);
+      const fx = emptyLines(cols, rows);
+      for (const w of ws) {
+        const head = (t * w.speed) % (cols + trail.length);
+        for (let k = 0; k < trail.length; k++) {
+          const c = Math.round(head - k);
+          if (c < 0 || c >= cols) continue;
+          const r = Math.round(w.y0 + Math.sin(c * w.freq + w.phase) * w.amp);
+          if (r < 0 || r >= rows) continue;
+          fx[r][c] = trail[k];
+        }
+      }
+      return { base, fx: joinLines(fx) };
+    };
+  },
+};
+
 export const SHOWCASE_EFFECTS: ShowcaseEffectDef[] = [
   // transforms
   ripple,
@@ -700,11 +850,16 @@ export const SHOWCASE_EFFECTS: ShowcaseEffectDef[] = [
   tunnel,
   metaballs,
   life,
+  rings,
+  kaleidoscope,
+  voronoi,
   // overlays
   aurora,
   spiral,
   orbit,
   lightning,
+  starfield,
+  worms,
   // objects
   donut,
 ];

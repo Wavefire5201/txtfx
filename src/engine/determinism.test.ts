@@ -16,6 +16,7 @@ import type { EffectType, GridInfo, MaskGrid } from "./effects/types";
 const ALL_EFFECT_TYPES: EffectType[] = [
   "twinkle", "meteor", "rain", "snow", "fire", "matrix",
   "scanline", "glitch", "typewriter", "decode", "firework", "custom-emitter",
+  "plasma", "aurora", "life", "spiral", "orbit", "lightning",
 ];
 
 const GRID: GridInfo = { cols: 40, rows: 20, charW: 8, charH: 16, fontSize: 14 };
