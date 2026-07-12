@@ -1,12 +1,16 @@
 ---
 title: Effects
-description: Reference for all 12 built-in effects, their parameters, and shared controls
+description: Reference for all 18 built-in effects, their parameters, and shared controls
 icon: MagicWand
 ---
 
 This page lists every built-in effect with its parameters, plus the controls shared by all effects.
 
-txtfx ships with 12 effects. Add them from the right panel, stack as many as you like, and tune each one with sliders. Parameter changes apply live without resetting particle positions.
+txtfx ships with 18 effects. Add them from the right panel, stack as many as you like, and tune each one with sliders. Parameter changes apply live without resetting particle positions.
+
+<Callout title="See them all animated">
+The [effects gallery](/effects) renders every effect live over the same sample scene — a fast way to preview what each one does before you open the editor.
+</Callout>
 
 <Callout title="Deterministic by design">
 Every effect draws randomness from a per-scene seed instead of `Math.random`. The same scene renders identical frames every time — previews, loops, shared links, and exports all match exactly.
@@ -171,5 +175,68 @@ A general-purpose particle emitter — build your own effect from a character se
 | Lifetime (s) | 0.2–5 (2) |
 | Spawn X / Y | 0–1 (0.5 / 1) — emitter position as a fraction of the grid |
 | Glow radius | 0–40 (14) |
+</Accordion>
+
+<Accordion title="Plasma">
+The demoscene interference field, drawn as ramp characters. Fills the grid; lower the coverage to thin it out. Set a multi-color palette in gradient mode for the classic rainbow.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Scale | 0.05–0.6 (0.25) — pattern frequency |
+| Speed | 0–3 (1) |
+| Coverage | 0–0.9 (0.35) — how much of the grid fills |
+| Glow radius | 0–40 (6) |
+</Accordion>
+
+<Accordion title="Aurora">
+Folding curtains of light that drift across the top of the frame.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Speed | 0–3 (1) |
+| Height | 0.2–1 (0.6) — how far the curtains reach down |
+| Glow radius | 0–40 (12) |
+</Accordion>
+
+<Accordion title="Game of Life">
+Conway's Game of Life running in the grid. It reseeds to a fresh soup on an interval so it never dies out; stable colonies read solid while fresh births spark.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Seed density | 0.1–0.6 (0.34) — how full each fresh soup starts |
+| Steps/sec | 1–20 (6) — simulation speed |
+| Reseed (s) | 4–30 (12) — how often the board restarts |
+| Glow radius | 0–40 (6) |
+</Accordion>
+
+<Accordion title="Spiral">
+Rotating arms sweeping out from the center like slow radar. Use a negative speed to reverse the spin.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Arms | 1–6 (2) |
+| Speed | −3–3 (1) |
+| Tightness | 0.1–1.2 (0.55) — how tightly the arms coil |
+| Glow radius | 0–40 (10) |
+</Accordion>
+
+<Accordion title="Orbit">
+Satellites circling the center on elliptical paths, each trailing a short comet tail. The seed sets the constellation, so reroll it for a new arrangement.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Satellites | 1–16 (5) |
+| Speed | 0.1–3 (1) |
+| Glow radius | 0–40 (12) |
+</Accordion>
+
+<Accordion title="Lightning">
+A forked bolt strikes down the frame on a fixed interval, then afterglows and fades.
+
+| Parameter | Range (default) |
+|-----------|-----------------|
+| Interval (s) | 0.5–8 (2.6) — time between strikes |
+| Bolt life (s) | 0.1–1.5 (0.5) — how long each bolt lingers |
+| Glow radius | 0–40 (16) |
 </Accordion>
 </Accordions>
