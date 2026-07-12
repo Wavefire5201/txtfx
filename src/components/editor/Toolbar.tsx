@@ -26,21 +26,21 @@ import { toast } from "./Toast";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ExportVideoDialog } from "./ExportVideoDialog";
 import {
-  FolderOpen,
-  Export,
-  FileHtml,
-  Code,
-  FileArrowDown,
-  FileArrowUp,
-  Share,
-  CaretDown,
-  ArrowCounterClockwise,
-  ArrowClockwise,
-  Trash,
-  Sun,
-  Moon,
-  FilmStrip,
-  VideoCamera,
+  FolderOpenIcon,
+  ExportIcon,
+  FileHtmlIcon,
+  CodeIcon,
+  FileArrowDownIcon,
+  FileArrowUpIcon,
+  ShareIcon,
+  CaretDownIcon,
+  ArrowCounterClockwiseIcon,
+  ArrowClockwiseIcon,
+  TrashIcon,
+  SunIcon,
+  MoonIcon,
+  FilmStripIcon,
+  VideoCameraIcon,
 } from "@phosphor-icons/react";
 
 function logExportMetrics(m: ExportMetrics) {
@@ -80,7 +80,12 @@ export function Toolbar() {
   const [exportProgress, setExportProgress] = useState(0);
   const exportAbortRef = useRef<AbortController | null>(null);
   const [sharing, setSharing] = useState(false);
-  const [lightMode, setLightMode] = useState(false);
+  const [lightMode, setLightMode] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const stored = localStorage.getItem("txtfx-theme");
+    if (stored) return stored === "light";
+    return window.matchMedia("(prefers-color-scheme: light)").matches;
+  });
   const [modKey, setModKey] = useState("Ctrl");
   useEffect(() => {
     const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
@@ -91,6 +96,7 @@ export function Toolbar() {
     const next = !lightMode;
     setLightMode(next);
     document.documentElement.classList.toggle("light-mode", next);
+    localStorage.setItem("txtfx-theme", next ? "light" : "dark");
   }
 
   function getExportScene(): SceneData {
@@ -477,26 +483,26 @@ export function Toolbar() {
       <span className="toolbar-sep">|</span>
 
       <button className="toolbar-item" onClick={() => fileRef.current?.click()}>
-        <FolderOpen size={14} style={{ marginRight: 4 }} />
+        <FolderOpenIcon size={14} style={{ marginRight: 4 }} />
         Open Image
       </button>
-      <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} />
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} aria-label="Open image file" />
 
       <button className="toolbar-item" onClick={() => sceneFileRef.current?.click()}>
-        <FileArrowUp size={14} style={{ marginRight: 4 }} />
+        <FileArrowUpIcon size={14} style={{ marginRight: 4 }} />
         Open Scene
       </button>
-      <input ref={sceneFileRef} type="file" accept=".txtfx,.json" hidden onChange={handleOpenScene} />
+      <input ref={sceneFileRef} type="file" accept=".txtfx,.json" hidden onChange={handleOpenScene} aria-label="Open scene file" />
 
       <span className="toolbar-sep">|</span>
       <button className="toolbar-item" onClick={undo} disabled={!canUndo} title={`Undo (${modKey}+Z)`} suppressHydrationWarning>
-        <ArrowCounterClockwise size={14} />
+        <ArrowCounterClockwiseIcon size={14} />
       </button>
       <button className="toolbar-item" onClick={redo} disabled={!canRedo} title={`Redo (${modKey}+Shift+Z)`} suppressHydrationWarning>
-        <ArrowClockwise size={14} />
+        <ArrowClockwiseIcon size={14} />
       </button>
       <button className="toolbar-item" onClick={() => setResetOpen(true)} title="Reset canvas">
-        <Trash size={14} />
+        <TrashIcon size={14} />
       </button>
       <ConfirmDialog
         open={resetOpen}
@@ -511,81 +517,99 @@ export function Toolbar() {
         <button
           className="toolbar-item"
           onClick={exporting ? cancelExport : () => setExportOpen(!exportOpen)}
+          aria-expanded={exportOpen}
+          aria-haspopup="menu"
         >
-          <Export size={14} style={{ marginRight: 4 }} />
-          {exporting ? `Cancel export${exportProgress > 0 ? ` ${exportProgress}%` : ""}` : "Export"}
-          {!exporting && <CaretDown size={10} style={{ marginLeft: 4, opacity: 0.5 }} />}
+          <ExportIcon size={14} style={{ marginRight: 4 }} />
+          {exporting ? (
+            <>
+              <svg width="14" height="14" viewBox="0 0 24 24" style={{ animation: "spin 0.8s linear infinite", marginRight: 6 }}>
+                <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+                <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" opacity={0.25} />
+                <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" strokeDashoffset="15.7" />
+              </svg>
+              Cancel
+              {exportProgress > 0 && (
+                <span style={{ marginLeft: 6, opacity: 0.7 }}>{exportProgress}%</span>
+              )}
+            </>
+          ) : (
+            <>
+              Export
+              <CaretDownIcon size={10} style={{ marginLeft: 4, opacity: 0.5 }} />
+            </>
+          )}
         </button>
 
         {exportOpen && (
           <>
             <div className="toolbar-dropdown-backdrop" onClick={() => setExportOpen(false)} />
-            <div className="toolbar-dropdown">
+            <div className="toolbar-dropdown" role="menu" aria-label="Export options">
               <div className="toolbar-dropdown-header">Project</div>
-              <button className="toolbar-dropdown-item" onClick={handleExportJSON}>
-                <FileArrowDown size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={handleExportJSON}>
+                <FileArrowDownIcon size={14} />
                 <span>Scene JSON (.txtfx)</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={handleExportHTML}>
-                <FileHtml size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={handleExportHTML}>
+                <FileHtmlIcon size={14} />
                 <span>Standalone HTML</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={handleExportEmbed}>
-                <Code size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={handleExportEmbed}>
+                <CodeIcon size={14} />
                 <span>Copy embed snippet</span>
               </button>
 
               <div className="toolbar-dropdown-divider" />
               <div className="toolbar-dropdown-header">Image</div>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportStill("standard")}>
-                <FileArrowDown size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportStill("standard")}>
+                <FileArrowDownIcon size={14} />
                 <span>PNG Still (1080p)</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportStill("transparent")}>
-                <FileArrowDown size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportStill("transparent")}>
+                <FileArrowDownIcon size={14} />
                 <span>PNG Transparent</span>
               </button>
 
               <div className="toolbar-dropdown-divider" />
               <div className="toolbar-dropdown-header">Animated image</div>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportGif("preview")}>
-                <FilmStrip size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportGif("preview")}>
+                <FilmStripIcon size={14} />
                 <span>GIF Preview (small)</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportGif("balanced")}>
-                <FilmStrip size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportGif("balanced")}>
+                <FilmStripIcon size={14} />
                 <span>GIF Balanced</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportGif("quality")}>
-                <FilmStrip size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportGif("quality")}>
+                <FilmStripIcon size={14} />
                 <span>GIF Quality</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportApng("balanced")}>
-                <FilmStrip size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportApng("balanced")}>
+                <FilmStripIcon size={14} />
                 <span>APNG (full color)</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportApng("transparent")}>
-                <FilmStrip size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportApng("transparent")}>
+                <FilmStripIcon size={14} />
                 <span>APNG Transparent</span>
               </button>
 
               <div className="toolbar-dropdown-divider" />
               <div className="toolbar-dropdown-header">Video</div>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportWebM("balanced")}>
-                <VideoCamera size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportWebM("balanced")}>
+                <VideoCameraIcon size={14} />
                 <span>WebM Balanced</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportWebM("high")}>
-                <VideoCamera size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportWebM("high")}>
+                <VideoCameraIcon size={14} />
                 <span>WebM High Quality</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={() => handleExportWebM("transparent")}>
-                <VideoCamera size={14} />
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={() => handleExportWebM("transparent")}>
+                <VideoCameraIcon size={14} />
                 <span>WebM Transparent</span>
               </button>
-              <button className="toolbar-dropdown-item" onClick={openVideoDialog}>
-                <VideoCamera size={14} />
-                <span>WebM Custom…</span>
+              <button className="toolbar-dropdown-item" role="menuitem" onClick={openVideoDialog}>
+                <VideoCameraIcon size={14} />
+                <span>WebM Custom...</span>
               </button>
             </div>
           </>
@@ -598,7 +622,7 @@ export function Toolbar() {
         Docs
       </Link>
       <button className="toolbar-item" onClick={toggleTheme} title={lightMode ? "Dark mode" : "Light mode"}>
-        {lightMode ? <Moon size={14} /> : <Sun size={14} />}
+        {lightMode ? <MoonIcon size={14} /> : <SunIcon size={14} />}
       </button>
 
       {videoDialog && (
@@ -615,7 +639,15 @@ export function Toolbar() {
       )}
 
       <button className="toolbar-share" onClick={handleShare} disabled={sharing}>
-        <Share size={14} style={{ marginRight: 6 }} />
+        {sharing ? (
+          <svg width="14" height="14" viewBox="0 0 24 24" style={{ animation: "spin 0.8s linear infinite", marginRight: 6 }}>
+            <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" opacity={0.25} />
+            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" strokeDashoffset="15.7" />
+          </svg>
+        ) : (
+          <ShareIcon size={14} style={{ marginRight: 6 }} />
+        )}
         Share
       </button>
     </div>

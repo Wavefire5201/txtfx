@@ -1,7 +1,7 @@
 "use client";
 
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { CaretDown, Check } from "@phosphor-icons/react";
+import { CaretDown as CaretDownIcon, Check as CheckIcon } from "@phosphor-icons/react";
 
 interface SelectOption {
   label: string;
@@ -22,7 +22,7 @@ export function Select({
       <SelectPrimitive.Trigger className="select-trigger">
         <SelectPrimitive.Value />
         <SelectPrimitive.Icon className="select-icon">
-          <CaretDown size={10} />
+          <CaretDownIcon size={10} />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
 
@@ -42,7 +42,7 @@ export function Select({
               >
                 <SelectPrimitive.ItemText>{opt.label}</SelectPrimitive.ItemText>
                 <SelectPrimitive.ItemIndicator className="select-check">
-                  <Check size={12} weight="bold" />
+                  <CheckIcon size={12} weight="bold" />
                 </SelectPrimitive.ItemIndicator>
               </SelectPrimitive.Item>
             ))}

@@ -73,10 +73,10 @@ export function getClientIp(request: Request): string {
   return `anonymous:${digest}`;
 }
 
-/** Rate limit presets */
+/** Rate limit presets using sliding-window-approximated 10-minute sub-windows. */
 export const LIMITS = {
-  upload: { limit: 30, windowSec: 60 * 60 },      // 30 uploads/hour per IP
-  scene: { limit: 60, windowSec: 60 * 60 },        // 60 scene creates/hour per IP
-  read: { limit: 300, windowSec: 60 * 60 },        // 300 scene reads/hour per IP
-  search: { limit: 120, windowSec: 60 * 60 },      // 120 docs searches/hour per IP
+  upload: { limit: 5, windowSec: 10 * 60 },       // ~30/hr via 10-min sub-windows
+  scene: { limit: 10, windowSec: 10 * 60 },        // ~60/hr via 10-min sub-windows
+  read: { limit: 50, windowSec: 10 * 60 },         // ~300/hr via 10-min sub-windows
+  search: { limit: 20, windowSec: 10 * 60 },       // ~120/hr via 10-min sub-windows
 } as const;

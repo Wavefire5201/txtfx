@@ -4,7 +4,10 @@ import { PLAYER_JS } from "./player-bundle";
 export function exportStandaloneHTML(scene: SceneData): string {
   const safeJSON = JSON.stringify(scene)
     .replace(/<\//g, '<\\/')
-    .replace(/<!--/g, '<\\!--');
+    .replace(/<!--/g, '<\\!--')
+    .replace(/\]\]>/g, '\\]\\]>')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 
   return `<!DOCTYPE html>
 <html lang="en">

@@ -4,19 +4,19 @@ import { useState, useSyncExternalStore } from "react";
 import * as Slider from "@radix-ui/react-slider";
 import { useEditorStore } from "@/lib/store";
 import {
-  Cursor,
-  PaintBrush,
-  PaintBrushHousehold,
-  Hand,
-  Eye,
-  EyeSlash,
-  Eraser,
-  CaretLeft,
-  CaretRight,
-  ArrowCounterClockwise,
-  Command,
-  Control,
-  ArrowFatUp,
+  CursorIcon,
+  PaintBrushIcon,
+  PaintBrushHouseholdIcon,
+  HandIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  EraserIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  ArrowCounterClockwiseIcon,
+  CommandIcon,
+  ControlIcon,
+  ArrowFatUpIcon,
 } from "@phosphor-icons/react";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -27,8 +27,8 @@ export function ToolPanel() {
   const [clearMaskOpen, setClearMaskOpen] = useState(false);
   // Client-only constant; server snapshot is false so hydration stays consistent.
   const isMac = useSyncExternalStore(noopSubscribe, isMacSnapshot, () => false);
-  const ModKey = isMac ? <Command size={10} weight="bold" /> : <Control size={10} weight="bold" />;
-  const ShiftKey = <ArrowFatUp size={10} weight="bold" />;
+  const ModKey = isMac ? <CommandIcon size={10} weight="bold" /> : <ControlIcon size={10} weight="bold" />;
+  const ShiftKey = <ArrowFatUpIcon size={10} weight="bold" />;
   const activeTool = useEditorStore((s) => s.activeTool);
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
   const brushSize = useEditorStore((s) => s.brushSize);
@@ -46,10 +46,10 @@ export function ToolPanel() {
   const toggleCollapsed = useEditorStore((s) => s.toggleLeftPanel);
 
   const tools = [
-    { id: "select" as const, icon: <Cursor size={16} />, title: "Select (S)", shortcut: "S" },
-    { id: "brush-fg" as const, icon: <PaintBrush size={16} />, title: "Foreground brush (B)", shortcut: "B" },
-    { id: "brush-bg" as const, icon: <PaintBrushHousehold size={16} />, title: "Background brush (N)", shortcut: "N" },
-    { id: "pan" as const, icon: <Hand size={16} />, title: "Pan (V)", shortcut: "V" },
+    { id: "select" as const, icon: <CursorIcon size={16} />, title: "Select (S)", shortcut: "S" },
+    { id: "brush-fg" as const, icon: <PaintBrushIcon size={16} />, title: "Foreground brush (B)", shortcut: "B" },
+    { id: "brush-bg" as const, icon: <PaintBrushHouseholdIcon size={16} />, title: "Background brush (N)", shortcut: "N" },
+    { id: "pan" as const, icon: <HandIcon size={16} />, title: "Pan (V)", shortcut: "V" },
   ];
 
   function handleClearMask() {
@@ -67,8 +67,9 @@ export function ToolPanel() {
           onClick={toggleCollapsed}
           title="Expand panel"
           aria-label="Expand tools panel"
+          aria-expanded="false"
         >
-          <CaretRight size={12} />
+          <CaretRightIcon size={12} />
         </button>
         <div className="panel-collapsed-tools">
           {tools.map((t) => (
@@ -97,8 +98,9 @@ export function ToolPanel() {
             onClick={toggleCollapsed}
             title="Collapse panel"
             aria-label="Collapse tools panel"
+            aria-expanded="true"
           >
-            <CaretLeft size={12} />
+            <CaretLeftIcon size={12} />
           </button>
         </div>
         <div className="tool-grid">
@@ -124,7 +126,7 @@ export function ToolPanel() {
           <span className="prop-value-group">
             {brushSize !== 24 && (
               <button className="prop-reset-btn" title="Reset to default" onClick={() => setBrushSize(24)}>
-                <ArrowCounterClockwise size={11} />
+                <ArrowCounterClockwiseIcon size={11} />
               </button>
             )}
             <input
@@ -158,7 +160,7 @@ export function ToolPanel() {
           <span className="prop-value-group">
             {maskFeather !== 4 && (
               <button className="prop-reset-btn" title="Reset to default" onClick={() => setMaskFeather(4)}>
-                <ArrowCounterClockwise size={11} />
+                <ArrowCounterClockwiseIcon size={11} />
               </button>
             )}
             <input
@@ -189,7 +191,7 @@ export function ToolPanel() {
         </Slider.Root>
 
         <button className="mask-clear-btn" onClick={() => setClearMaskOpen(true)}>
-          <Eraser size={12} />
+          <EraserIcon size={12} />
           <span>Clear mask</span>
         </button>
         <ConfirmDialog
@@ -220,7 +222,7 @@ export function ToolPanel() {
           >
             <span>{layer.label}</span>
             <span className="layer-vis" aria-hidden="true">
-              {layer.active ? <Eye size={14} /> : <EyeSlash size={14} />}
+              {layer.active ? <EyeIcon size={14} /> : <EyeSlashIcon size={14} />}
             </span>
           </div>
         ))}
@@ -235,7 +237,7 @@ export function ToolPanel() {
         >
           <span>Source Image</span>
           <span className="layer-vis" aria-hidden="true">
-            {showImage ? <Eye size={14} /> : <EyeSlash size={14} />}
+            {showImage ? <EyeIcon size={14} /> : <EyeSlashIcon size={14} />}
           </span>
         </div>
       </div>
@@ -250,8 +252,11 @@ export function ToolPanel() {
           <div className="shortcut-item"><span className="kbd-group"><kbd>V</kbd></span><span>Pan tool</span></div>
           <div className="shortcut-item"><span className="kbd-group"><kbd>M</kbd></span><span>Toggle mask</span></div>
           <div className="shortcut-item"><span className="kbd-group"><kbd>[</kbd><kbd>]</kbd></span><span>Brush size</span></div>
+          <div className="shortcut-item"><span className="kbd-group"><kbd>Home</kbd></span><span>Skip to start</span></div>
+          <div className="shortcut-item"><span className="kbd-group"><kbd>End</kbd></span><span>Skip to end</span></div>
           <div className="shortcut-item" suppressHydrationWarning><span className="kbd-group"><kbd>{ModKey}</kbd><kbd>Z</kbd></span><span>Undo</span></div>
           <div className="shortcut-item" suppressHydrationWarning><span className="kbd-group"><kbd>{ModKey}</kbd><kbd>{ShiftKey}</kbd><kbd>Z</kbd></span><span>Redo</span></div>
+          <div className="shortcut-item"><span className="kbd-group"><kbd>?</kbd></span><span>Shortcut help</span></div>
         </div>
       </div>
     </div>

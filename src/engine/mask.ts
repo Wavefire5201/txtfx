@@ -90,20 +90,26 @@ export class Mask {
 
   /**
    * Downsamples the mask to the ASCII grid dimensions.
-   * Returns a MaskGrid that effects can query per-cell.
+   * When sampleRect is provided, maps grid cells onto the same image sub-rect
+   * the ASCII converter samples from, keeping mask and ASCII characters aligned
+   * even when the stage has padding or a different aspect ratio.
    */
-  toGrid(grid: GridInfo, imageWidth: number, imageHeight: number): MaskGrid {
+  toGrid(grid: GridInfo, imageWidth: number, imageHeight: number, sampleRect?: { sx: number; sy: number; sw: number; sh: number }): MaskGrid {
     const { cols, rows } = grid;
-    const cellW = imageWidth / cols;
-    const cellH = imageHeight / rows;
+    const xOff = sampleRect?.sx ?? 0;
+    const yOff = sampleRect?.sy ?? 0;
+    const xScale = sampleRect ? sampleRect.sw / imageWidth : 1;
+    const yScale = sampleRect ? sampleRect.sh / imageHeight : 1;
+    const cellW = (sampleRect?.sw ?? imageWidth) / cols;
+    const cellH = (sampleRect?.sh ?? imageHeight) / rows;
     const values = new Float32Array(cols * rows);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const x0 = Math.floor(c * cellW);
-        const y0 = Math.floor(r * cellH);
-        const x1 = Math.min(Math.floor((c + 1) * cellW), this.width);
-        const y1 = Math.min(Math.floor((r + 1) * cellH), this.height);
+        const x0 = Math.floor(xOff + c * xScale * cellW);
+        const y0 = Math.floor(yOff + r * yScale * cellH);
+        const x1 = Math.min(Math.floor(xOff + (c + 1) * xScale * cellW), this.width);
+        const y1 = Math.min(Math.floor(yOff + (r + 1) * yScale * cellH), this.height);
         let sum = 0;
         let count = 0;
         for (let y = y0; y < y1; y++) {
@@ -131,8 +137,8 @@ export class Mask {
    * intersecting a brush stroke's dirty rect, using the same per-cell math,
    * so results are exactly equal to a fresh toGrid().
    */
-  createIncrementalGrid(grid: GridInfo, imageWidth: number, imageHeight: number): IncrementalMaskGrid {
-    return new IncrementalMaskGrid(this, grid, imageWidth, imageHeight);
+  createIncrementalGrid(grid: GridInfo, imageWidth: number, imageHeight: number, sampleRect?: { sx: number; sy: number; sw: number; sh: number }): IncrementalMaskGrid {
+    return new IncrementalMaskGrid(this, grid, imageWidth, imageHeight, sampleRect);
   }
 
   /** Encode mask as a base64 grayscale PNG. */
@@ -205,17 +211,24 @@ export class IncrementalMaskGrid implements MaskGrid {
   private readonly rows: number;
   private readonly cellW: number;
   private readonly cellH: number;
+  private readonly xOff: number;
+  private readonly yOff: number;
 
   constructor(
     private readonly mask: Mask,
     grid: GridInfo,
     imageWidth: number,
     imageHeight: number,
+    sampleRect?: { sx: number; sy: number; sw: number; sh: number },
   ) {
     this.cols = grid.cols;
     this.rows = grid.rows;
-    this.cellW = imageWidth / grid.cols;
-    this.cellH = imageHeight / grid.rows;
+    this.xOff = sampleRect?.sx ?? 0;
+    this.yOff = sampleRect?.sy ?? 0;
+    const sw = sampleRect?.sw ?? imageWidth;
+    const sh = sampleRect?.sh ?? imageHeight;
+    this.cellW = sw / grid.cols;
+    this.cellH = sh / grid.rows;
     this.values = new Float32Array(this.cols * this.rows);
     this.rebuildAll();
   }
@@ -248,10 +261,10 @@ export class IncrementalMaskGrid implements MaskGrid {
 
   /** Identical math to Mask.toGrid for one cell — keeps both paths exactly equal. */
   private recomputeCell(r: number, c: number): void {
-    const x0 = Math.floor(c * this.cellW);
-    const y0 = Math.floor(r * this.cellH);
-    const x1 = Math.min(Math.floor((c + 1) * this.cellW), this.mask.width);
-    const y1 = Math.min(Math.floor((r + 1) * this.cellH), this.mask.height);
+    const x0 = Math.floor(this.xOff + c * this.cellW);
+    const y0 = Math.floor(this.yOff + r * this.cellH);
+    const x1 = Math.min(Math.floor(this.xOff + (c + 1) * this.cellW), this.mask.width);
+    const y1 = Math.min(Math.floor(this.yOff + (r + 1) * this.cellH), this.mask.height);
     let sum = 0;
     let count = 0;
     for (let y = y0; y < y1; y++) {

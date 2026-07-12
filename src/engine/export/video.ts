@@ -1,7 +1,7 @@
 import type { SceneData } from "../scene";
 import type { Mask } from "../mask";
 import type { GridInfo, MaskGrid } from "../effects/types";
-import { imageToAscii, sampleMeanColor } from "../ascii";
+import { imageToAscii, sampleMeanColor, asciiConfigFromScene, gridSampleRect } from "../ascii";
 import { compositeFrame, type ActiveEffect } from "../renderer";
 import { createEffect } from "../effects";
 import { getGlowSprite } from "../glow-cache";
@@ -258,19 +258,20 @@ export async function prepareExportContext(
   // One canvas-backed source for ascii sampling AND backdrop — deterministic
   // resampling regardless of whether the caller passed an element or pixels.
   const source = normalizeToCanvasSource(image);
-  const baseText = imageToAscii(source, grid, { ramp: scene.ascii.ramp });
+  const baseText = imageToAscii(source, grid, asciiConfigFromScene(scene.ascii));
 
   const { width: imgW, height: imgH } = getImageSize(image);
+  const sr = gridSampleRect(grid, imgW, imgH);
   const emptyMask: MaskGrid = { get: () => 1 };
   let maskGrid: MaskGrid = emptyMask;
   if (mask) {
-    maskGrid = mask.toGrid(grid, imgW, imgH);
+    maskGrid = mask.toGrid(grid, imgW, imgH, sr);
   } else if (scene.mask?.data && typeof document !== "undefined") {
     // Base64 mask decoding needs DOM Image — workers receive a decoded Mask instead.
     try {
       const { Mask: MaskClass } = await import("../mask");
       const decoded = await MaskClass.fromBase64(scene.mask.data, imgW, imgH);
-      maskGrid = decoded.toGrid(grid, imgW, imgH);
+      maskGrid = decoded.toGrid(grid, imgW, imgH, sr);
     } catch {
       maskGrid = emptyMask;
     }

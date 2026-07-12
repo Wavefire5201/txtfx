@@ -5,6 +5,7 @@ import * as Switch from "@radix-ui/react-switch";
 import * as Slider from "@radix-ui/react-slider";
 import { useEditorStore } from "@/lib/store";
 import { createEffect, EFFECT_LABELS, type EffectType } from "@/engine/effects";
+import { RAMP_PRESETS } from "@/engine/ascii";
 import type { ControlDescriptor } from "@/engine/effects/types";
 import { toast } from "./Toast";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -41,46 +42,58 @@ function deletePreset(type: string, name: string) {
   localStorage.setItem(`txtfx-presets-${type}`, JSON.stringify(presets));
 }
 import {
-  CaretDown,
-  CaretRight,
-  CaretLeft,
-  Trash,
-  Plus,
-  Sparkle,
-  Flame,
-  Snowflake,
-  Lightning,
-  ShootingStar,
-  CloudRain,
-  Monitor,
-  Keyboard,
-  Terminal,
-  Fire,
-  Gear,
-  DotsSixVertical,
-  X,
-  ArrowCounterClockwise,
-  Shuffle,
+  CaretDownIcon,
+  CaretRightIcon,
+  CaretLeftIcon,
+  TrashIcon,
+  PlusIcon,
+  SparkleIcon,
+  FlameIcon,
+  SnowflakeIcon,
+  LightningIcon,
+  ShootingStarIcon,
+  CloudRainIcon,
+  MonitorIcon,
+  KeyboardIcon,
+  TerminalIcon,
+  FireIcon,
+  GearIcon,
+  DotsSixVerticalIcon,
+  XIcon,
+  ArrowCounterClockwiseIcon,
+  ShuffleIcon,
+  WavesIcon,
+  RainbowIcon,
+  GridFourIcon,
+  SpiralIcon,
+  PlanetIcon,
 } from "@phosphor-icons/react";
 
 const ALL_EFFECT_TYPES: EffectType[] = [
   "twinkle", "meteor", "rain", "snow", "fire", "matrix",
   "scanline", "glitch", "typewriter", "decode", "firework", "custom-emitter",
+  "plasma", "aurora", "life", "spiral", "orbit", "lightning",
 ];
 
 const EFFECT_ICONS: Record<EffectType, React.ReactNode> = {
-  twinkle: <Sparkle size={14} />,
-  meteor: <ShootingStar size={14} />,
-  rain: <CloudRain size={14} />,
-  snow: <Snowflake size={14} />,
-  fire: <Flame size={14} />,
-  matrix: <Terminal size={14} />,
-  scanline: <Monitor size={14} />,
-  glitch: <Lightning size={14} />,
-  typewriter: <Keyboard size={14} />,
-  decode: <Terminal size={14} />,
-  firework: <Fire size={14} />,
-  "custom-emitter": <Gear size={14} />,
+  twinkle: <SparkleIcon size={14} />,
+  meteor: <ShootingStarIcon size={14} />,
+  rain: <CloudRainIcon size={14} />,
+  snow: <SnowflakeIcon size={14} />,
+  fire: <FlameIcon size={14} />,
+  matrix: <TerminalIcon size={14} />,
+  scanline: <MonitorIcon size={14} />,
+  glitch: <LightningIcon size={14} />,
+  typewriter: <KeyboardIcon size={14} />,
+  decode: <TerminalIcon size={14} />,
+  firework: <FireIcon size={14} />,
+  "custom-emitter": <GearIcon size={14} />,
+  plasma: <WavesIcon size={14} />,
+  aurora: <RainbowIcon size={14} />,
+  life: <GridFourIcon size={14} />,
+  spiral: <SpiralIcon size={14} />,
+  orbit: <PlanetIcon size={14} />,
+  lightning: <LightningIcon size={14} />,
 };
 
 // Cache controls per effect type so we don't re-create instances every render
@@ -120,7 +133,7 @@ function EffectControl({
                 title="Reset to default"
                 onClick={() => onChange(descriptor.key, descriptor.defaultValue)}
               >
-                <ArrowCounterClockwise size={11} />
+                <ArrowCounterClockwiseIcon size={11} />
               </button>
             )}
             <input
@@ -244,11 +257,12 @@ function EffectControl({
                 <button
                   className="color-remove"
                   title="Remove color"
+                  aria-label="Remove color"
                   onClick={() => {
                     onChange(descriptor.key, colorList.filter((_, j) => j !== i));
                   }}
                 >
-                  <X size={8} weight="bold" />
+                  <XIcon size={8} weight="bold" />
                 </button>
               )}
             </div>
@@ -256,13 +270,14 @@ function EffectControl({
           <button
             className="color-add"
             title="Add color"
+            aria-label="Add color"
             onClick={() => {
               const hue = Math.floor(Math.random() * 360);
               const hex = `#${hslToHex(hue, 80, 60)}`;
               onChange(descriptor.key, [...colorList, hex]);
             }}
           >
-            <Plus size={12} weight="bold" />
+            <PlusIcon size={12} weight="bold" />
           </button>
         </div>
       </div>
@@ -270,6 +285,62 @@ function EffectControl({
   }
 
   return null;
+}
+
+function ConversionSlider({ label, value, def, min, max, step, format, onChange }: {
+  label: string;
+  value: number;
+  def: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (v: number) => string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <>
+      <div className="prop-row" style={{ marginTop: 8 }}>
+        <span className="prop-label">{label}</span>
+        <span className="prop-value-group">
+          {value !== def && (
+            <button className="prop-reset-btn" title="Reset to default" onClick={() => onChange(def)}>
+              <ArrowCounterClockwiseIcon size={11} />
+            </button>
+          )}
+          <span className="prop-value">{format(value)}</span>
+        </span>
+      </div>
+      <Slider.Root
+        className="slider-root"
+        value={[value]}
+        min={min}
+        max={max}
+        step={step}
+        onValueChange={([v]) => onChange(v)}
+      >
+        <Slider.Track className="slider-track">
+          <Slider.Range className="slider-range" />
+        </Slider.Track>
+        <Slider.Thumb className="slider-thumb" />
+      </Slider.Root>
+    </>
+  );
+}
+
+function ConversionToggle({ label, title, checked, onChange }: {
+  label: string;
+  title: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="prop-row" style={{ marginTop: 8 }} title={title}>
+      <span className="prop-label">{label}</span>
+      <Switch.Root className="switch-root" checked={checked} onCheckedChange={onChange}>
+        <Switch.Thumb className="switch-thumb" />
+      </Switch.Root>
+    </div>
+  );
 }
 
 export function PropertiesPanel() {
@@ -306,8 +377,9 @@ export function PropertiesPanel() {
           onClick={toggleCollapsed}
           title="Expand panel"
           aria-label="Expand properties panel"
+          aria-expanded="false"
         >
-          <CaretLeft size={12} />
+          <CaretLeftIcon size={12} />
         </button>
         <span className="panel-collapsed-label">Properties</span>
       </div>
@@ -319,21 +391,22 @@ export function PropertiesPanel() {
       <div className="panel-section">
         <div className="panel-label">
           <span>ASCII Settings</span>
-          <button
-            className="panel-collapse-btn"
-            onClick={toggleCollapsed}
-            title="Collapse panel"
-            aria-label="Collapse properties panel"
-          >
-            <CaretRight size={12} />
-          </button>
+            <button
+              className="panel-collapse-btn"
+              onClick={toggleCollapsed}
+              title="Collapse panel"
+              aria-label="Collapse properties panel"
+              aria-expanded="true"
+            >
+              <CaretRightIcon size={12} />
+            </button>
         </div>
         <div className="prop-row">
           <span className="prop-label">Opacity</span>
           <span className="prop-value-group">
             {scene.ascii.opacity !== 0.38 && (
               <button className="prop-reset-btn" title="Reset to default" onClick={() => updateAscii({ opacity: 0.38 })}>
-                <ArrowCounterClockwise size={11} />
+                <ArrowCounterClockwiseIcon size={11} />
               </button>
             )}
             <input
@@ -365,7 +438,7 @@ export function PropertiesPanel() {
           <span className="prop-value-group">
             {(scene.image.opacity ?? 0.86) !== 0.86 && (
               <button className="prop-reset-btn" title="Reset to default" onClick={() => updateImage({ opacity: 0.86 })}>
-                <ArrowCounterClockwise size={11} />
+                <ArrowCounterClockwiseIcon size={11} />
               </button>
             )}
             <input
@@ -409,6 +482,17 @@ export function PropertiesPanel() {
 
         <div className="prop-row" style={{ marginTop: 8 }}>
           <span className="prop-label">Char ramp</span>
+          <Select
+            value={RAMP_PRESETS.find((p) => p.ramp === scene.ascii.ramp)?.label ?? "custom"}
+            onChange={(label) => {
+              const preset = RAMP_PRESETS.find((p) => p.label === label);
+              if (preset) updateAscii({ ramp: preset.ramp });
+            }}
+            options={[
+              ...RAMP_PRESETS.map((p) => ({ label: p.label, value: p.label })),
+              ...(RAMP_PRESETS.some((p) => p.ramp === scene.ascii.ramp) ? [] : [{ label: "Custom", value: "custom" }]),
+            ]}
+          />
         </div>
         <input
           className="effect-text-input"
@@ -418,6 +502,100 @@ export function PropertiesPanel() {
           onChange={(e) => updateAscii({ ramp: e.target.value })}
           title="Characters from dark to light"
         />
+
+        <ConversionSlider
+          label="Gamma"
+          value={scene.ascii.gamma ?? 1}
+          def={1}
+          min={0.2}
+          max={2.5}
+          step={0.05}
+          format={(v) => v.toFixed(2)}
+          onChange={(v) => updateAscii({ gamma: v })}
+        />
+        <ConversionSlider
+          label="Brightness"
+          value={scene.ascii.brightness ?? 0}
+          def={0}
+          min={-1}
+          max={1}
+          step={0.01}
+          format={(v) => `${v >= 0 ? "+" : ""}${Math.round(v * 100)}`}
+          onChange={(v) => updateAscii({ brightness: v })}
+        />
+        <ConversionSlider
+          label="Contrast"
+          value={scene.ascii.contrast ?? 0}
+          def={0}
+          min={-1}
+          max={1}
+          step={0.01}
+          format={(v) => `${v >= 0 ? "+" : ""}${Math.round(v * 100)}`}
+          onChange={(v) => updateAscii({ contrast: v })}
+        />
+        <ConversionToggle
+          label="Auto levels"
+          title="Stretch the image's tonal range to use the whole ramp"
+          checked={scene.ascii.autoContrast ?? false}
+          onChange={(v) => updateAscii({ autoContrast: v })}
+        />
+        <ConversionToggle
+          label="Invert"
+          title="Flip light and dark"
+          checked={scene.ascii.invert ?? false}
+          onChange={(v) => updateAscii({ invert: v })}
+        />
+        <ConversionToggle
+          label="Edge glyphs"
+          title="Trace strong edges with directional line characters (- \ | /)"
+          checked={scene.ascii.edges ?? false}
+          onChange={(v) => updateAscii({ edges: v })}
+        />
+        {(scene.ascii.edges ?? false) && (
+          <ConversionSlider
+            label="Edge threshold"
+            value={scene.ascii.edgeThreshold ?? 0.35}
+            def={0.35}
+            min={0.05}
+            max={1}
+            step={0.01}
+            format={(v) => v.toFixed(2)}
+            onChange={(v) => updateAscii({ edgeThreshold: v })}
+          />
+        )}
+        <ConversionSlider
+          label="Dither"
+          value={scene.ascii.dither ?? 0}
+          def={0}
+          min={0}
+          max={1}
+          step={0.05}
+          format={(v) => `${Math.round(v * 100)}%`}
+          onChange={(v) => updateAscii({ dither: v })}
+        />
+        <ConversionSlider
+          label="Ripple"
+          value={scene.ascii.rippleAmount ?? 0}
+          def={0}
+          min={0}
+          max={1}
+          step={0.05}
+          format={(v) => (v === 0 ? "off" : `${Math.round(v * 100)}%`)}
+          onChange={(v) => updateAscii({ rippleAmount: v })}
+        />
+        <div className="prop-row" style={{ marginTop: 8 }}>
+          <span className="prop-label" title="Samples per cell — higher recovers more detail from the image">Detail</span>
+          <Select
+            value={String(scene.ascii.supersample ?? 3)}
+            onChange={(v) => updateAscii({ supersample: Number(v) })}
+            options={[
+              { label: "1×", value: "1" },
+              { label: "2×", value: "2" },
+              { label: "3×", value: "3" },
+              { label: "4×", value: "4" },
+            ]}
+          />
+        </div>
 
         {(() => {
           const fsVal = parseFloat(scene.ascii.fontSize) || 0.85;
@@ -436,7 +614,7 @@ export function PropertiesPanel() {
                       title="Reset to default"
                       onClick={() => updateAscii({ fontSize: "0.85vw" })}
                     >
-                      <ArrowCounterClockwise size={11} />
+                      <ArrowCounterClockwiseIcon size={11} />
                     </button>
                   )}
                   <input
@@ -497,7 +675,7 @@ export function PropertiesPanel() {
               aria-label="Reroll seed"
               onClick={() => setSeed(Math.floor(Math.random() * 0xffffffff))}
             >
-              <Shuffle size={11} />
+              <ShuffleIcon size={11} />
             </button>
           </span>
         </div>
@@ -525,13 +703,17 @@ export function PropertiesPanel() {
                 <div
                   className="effect-card-header"
                   onClick={() => toggleExpandEffect(fx.id)}
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExpanded}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleExpandEffect(fx.id); } }}
                 >
                   <div className="effect-card-title">
                     <span className="effect-card-drag" onMouseDown={(e) => e.stopPropagation()}>
-                      <DotsSixVertical size={12} weight="bold" />
+                      <DotsSixVerticalIcon size={12} weight="bold" />
                     </span>
                     <span className="effect-card-caret">
-                      {isExpanded ? <CaretDown size={10} /> : <CaretRight size={10} />}
+                      {isExpanded ? <CaretDownIcon size={10} /> : <CaretRightIcon size={10} />}
                     </span>
                     <span className="effect-card-icon">{EFFECT_ICONS[fx.type]}</span>
                     <span
@@ -545,6 +727,7 @@ export function PropertiesPanel() {
                     <Switch.Root
                       className="switch-root"
                       checked={fx.enabled}
+                      aria-label={`Toggle ${meta.label} effect`}
                       onCheckedChange={() => toggleEffect(fx.id)}
                     >
                       <Switch.Thumb className="switch-thumb" />
@@ -555,7 +738,7 @@ export function PropertiesPanel() {
                       title="Remove effect"
                       aria-label="Remove effect"
                     >
-                      <Trash size={12} />
+                      <TrashIcon size={12} />
                     </button>
                   </div>
                 </div>
@@ -643,7 +826,7 @@ export function PropertiesPanel() {
                                   setDeletePresetTarget({ type: fx.type, name });
                                 }}
                               >
-                                <X size={8} weight="bold" />
+                                <XIcon size={8} weight="bold" />
                               </button>
                             </div>
                           ))}
@@ -664,7 +847,7 @@ export function PropertiesPanel() {
               className="add-effect-btn"
               onClick={() => setAddMenuOpen(!addMenuOpen)}
             >
-              <Plus size={16} weight="bold" />
+              <PlusIcon size={16} weight="bold" />
               <span>Add Effect</span>
             </button>
             {scene.effects.length > 0 && (
@@ -673,7 +856,7 @@ export function PropertiesPanel() {
                 onClick={() => setClearOpen(true)}
                 title="Clear all effects"
               >
-                <Trash size={14} />
+                <TrashIcon size={14} />
               </button>
             )}
           </div>

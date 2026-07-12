@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { CheckCircle, X, Info, Warning } from "@phosphor-icons/react";
+import { CheckCircle as CheckCircleIcon, X as XIcon, Info as InfoIcon, Warning as WarningIcon } from "@phosphor-icons/react";
 
 export type ToastType = "success" | "info" | "warning";
 
@@ -35,9 +35,9 @@ export function ToastContainer() {
   }, [addMessage]);
 
   const icons = {
-    success: <CheckCircle size={16} weight="fill" />,
-    info: <Info size={16} weight="fill" />,
-    warning: <Warning size={16} weight="fill" />,
+    success: <CheckCircleIcon size={16} weight="fill" />,
+    info: <InfoIcon size={16} weight="fill" />,
+    warning: <WarningIcon size={16} weight="fill" />,
   };
 
   return (
@@ -48,9 +48,10 @@ export function ToastContainer() {
           <span className="toast-text">{msg.text}</span>
           <button
             className="toast-close"
+            aria-label="Dismiss"
             onClick={() => setMessages((prev) => prev.filter((m) => m.id !== msg.id))}
           >
-            <X size={12} />
+            <XIcon size={12} aria-hidden="true" />
           </button>
         </div>
       ))}

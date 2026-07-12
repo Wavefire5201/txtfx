@@ -51,6 +51,16 @@ export function ExportVideoDialog({
   const bitrate = videoBitrateFor(width, height, fps);
   const estimatedBytes = (bitrate / 8) * durationSec;
 
+  const sizeLabel = formatBytes(estimatedBytes);
+  const isLarge = estimatedBytes > 50 * 1024 * 1024;
+  const isTooLong = effectiveHeight >= 720 && durationSec > 60;
+  const warning = isLarge
+    ? "Estimated output exceeds 50 MB — consider reducing resolution or duration."
+    : isTooLong
+      ? "Long durations may produce very large files at higher resolutions."
+
+    : undefined;
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -106,8 +116,21 @@ export function ExportVideoDialog({
             </div>
 
             <div style={{ opacity: 0.65, fontSize: "0.92em" }}>
-              {width} × {height} @ {fps}fps · ~{formatBytes(estimatedBytes)} for {durationSec}s
+              {width} × {height} @ {fps}fps · ~{sizeLabel} for {durationSec}s
             </div>
+
+            {warning && (
+              <div style={{
+                fontSize: "0.85em",
+                color: "var(--warning, #efb87d)",
+                background: "rgba(239, 184, 125, 0.1)",
+                padding: "8px 12px",
+                borderRadius: 6,
+                border: "1px solid rgba(239, 184, 125, 0.2)",
+              }}>
+                {warning}
+              </div>
+            )}
           </div>
 
           <div className="confirm-actions">

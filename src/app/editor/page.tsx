@@ -7,6 +7,7 @@ import { Timeline } from "@/components/editor/Timeline";
 import { ToastContainer } from "@/components/editor/Toast";
 import { KeyboardShortcuts } from "@/components/editor/KeyboardShortcuts";
 import { EditorLayout } from "@/components/editor/EditorLayout";
+import { EditorBootExample } from "@/components/editor/EditorBootExample";
 
 export const metadata = {
   title: "txtfx - editor",
@@ -15,6 +16,7 @@ export const metadata = {
 export default function EditorPage() {
   return (
     <EditorLayout>
+      <EditorBootExample />
       <Toolbar />
       <ToolPanel />
       <Canvas />

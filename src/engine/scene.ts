@@ -20,6 +20,33 @@ export interface SceneData {
     blendMode: string;
     opacity: number;
     color: string;
+    // Conversion controls (all optional — absent in pre-existing scenes; the
+    // converter applies the same defaults, see AsciiConfig in ascii.ts).
+    /** Tone-curve exponent. Default 1. */
+    gamma?: number;
+    /** Luminance offset, -1..1. Default 0. */
+    brightness?: number;
+    /** Contrast around mid-gray, -1..1. Default 0. */
+    contrast?: number;
+    /** Flip light/dark. Default false. */
+    invert?: boolean;
+    /** Stretch levels to the full ramp. Default false. */
+    autoContrast?: boolean;
+    /** Directional edge glyphs. Default false. */
+    edges?: boolean;
+    /** Edge detection threshold, 0..1. Default 0.35. */
+    edgeThreshold?: number;
+    /** Ordered dither strength, 0..1. Default 0. */
+    dither?: number;
+    /** Supersampling factor, 1..4. Default 3. */
+    supersample?: number;
+    // Display/animation controls (do NOT re-run image conversion).
+    /**
+     * Water-ripple amplitude, 0..1. Animates the image's own glyphs (they
+     * re-sample at time-displaced coordinates during playback) so the picture
+     * itself moves rather than staying frozen. Default 0 (off).
+     */
+    rippleAmount?: number;
   };
   mask: {
     data: string;
@@ -61,6 +88,15 @@ export function createDefaultScene(): SceneData {
       blendMode: "screen",
       opacity: 0.38,
       color: "rgba(220, 230, 255, 0.38)",
+      gamma: 1,
+      brightness: 0,
+      contrast: 0,
+      invert: false,
+      autoContrast: false,
+      edges: false,
+      edgeThreshold: 0.35,
+      dither: 0,
+      supersample: 3,
     },
     mask: { data: "", feather: 4 },
     effects: [],

@@ -5,21 +5,31 @@ import { useEditorStore, animationTime, pushMaskHistory } from "@/lib/store";
 import { loadState } from "@/lib/cache";
 import { applySharedScene } from "@/lib/apply-scene";
 import { Mask, IncrementalMaskGrid, type MaskDirtyRect } from "@/engine/mask";
-import { measureGrid, imageToAscii, sampleMeanColor } from "@/engine/ascii";
+import { measureGrid, imageToAscii, sampleImageField, sampleMeanColor, asciiConfigFromScene, gridSampleRect } from "@/engine/ascii";
 import { createEffect } from "@/engine/effects";
 import { compositeFrame, collectHoles, holesChanged, punchHoles, type ActiveEffect, type GlowCell } from "@/engine/renderer";
 import { drawEffectCells, type EffectCanvasLayout } from "@/engine/effect-canvas";
-import type { GridInfo, MaskGrid } from "@/engine/effects/types";
+import type { GridInfo, MaskGrid, ImageField } from "@/engine/effects/types";
 import { withSeed } from "@/engine/prng";
-import { GlSceneRenderer, textToCodes } from "@/engine/gl/renderer";
+import { textToCodes } from "@/engine/gl/renderer";
+import { rippleCodes } from "@/engine/warp";
+import type { GlSceneRenderer } from "@/engine/gl/renderer";
 import { packRGB } from "@/engine/cell-buffer";
 import { parseColor } from "@/engine/export/video";
-import { ImageSquare, UploadSimple, ChartLine, Minus, Plus, ArrowCounterClockwise } from "@phosphor-icons/react";
+import { ImageSquareIcon, UploadSimpleIcon, ChartLineIcon, MinusIcon, PlusIcon, ArrowCounterClockwiseIcon, PlayIcon } from "@phosphor-icons/react";
 import { toast } from "./Toast";
 import type { TypewriterEffect } from "@/engine/effects/typewriter";
 import type { DecodeEffect } from "@/engine/effects/decode";
+import { createExampleScene } from "@/lib/example-scene";
 
 const EMPTY_MASK: MaskGrid = { get: () => 1 };
+
+// scene.ascii fields that change the conversion output (color/opacity/blend
+// are style-only, applied via refs without regenerating)
+const CONVERSION_KEYS = [
+  "ramp", "gamma", "brightness", "contrast", "invert", "autoContrast",
+  "edges", "edgeThreshold", "dither", "supersample",
+] as const;
 
 export function Canvas() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -37,7 +47,6 @@ export function Canvas() {
   const sceneEffects = useEditorStore((s) => s.scene.effects);
   const sceneSeed = useEditorStore((s) => s.scene.seed);
   const imageOpacity = useEditorStore((s) => s.scene.image.opacity ?? 0.86);
-  const asciiRamp = useEditorStore((s) => s.scene.ascii.ramp);
   const playbackDuration = useEditorStore((s) => s.scene.playback.duration);
   const playbackLoop = useEditorStore((s) => s.scene.playback.loop);
   const playbackFps = useEditorStore((s) => s.scene.playback.fps);
@@ -66,16 +75,19 @@ export function Canvas() {
   const [displayRect, setDisplayRect] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [draggingOver, setDraggingOver] = useState(false);
   const [showPerf, setShowPerf] = useState(true);
-  // GL renderer A/B toggle (?gl=1 enables; HUD button flips live)
-  const [useGl, setUseGl] = useState(false);
+  // WebGL2 is the default renderer; it falls back to 2D automatically if the
+  // context can't be created (see the GL lifecycle effect below). ?gl=0 forces
+  // the 2D path, and the HUD button flips between them live.
+  const [useGl, setUseGl] = useState(true);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("gl") === "1") setUseGl(true);
+    if (new URLSearchParams(window.location.search).get("gl") === "0") setUseGl(false);
   }, []);
   const [perfText, setPerfText] = useState("0 fps · render 0.0ms · 0 cells");
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const effectsRef = useRef<ActiveEffect[]>([]);
   const asciiTextRef = useRef<string>("");
+  const fieldRef = useRef<ImageField | null>(null);
   const animRef = useRef<number>(0);
   const startTimeRef = useRef(0);
   const lastTimeRef = useRef(0);
@@ -100,6 +112,10 @@ export function Canvas() {
   const bgTintRef = useRef(0);
   const glRendererRef = useRef<GlSceneRenderer | null>(null);
   const baseCodesRef = useRef<Uint32Array | null>(null);
+  // Scratch buffer for the rippled base (image-itself-moves warp); reused per
+  // frame so we don't allocate a cols×rows array 60×/sec.
+  const warpCodesRef = useRef<Uint32Array>(new Uint32Array(0));
+  const sampleRectRef = useRef<{ sx: number; sy: number; sw: number; sh: number } | null>(null);
 
   // Restore auto-saved scene on mount
   useEffect(() => {
@@ -160,6 +176,16 @@ export function Canvas() {
     }
   }
 
+  // Feed the per-cell image field to image-aware effects (e.g. rain follows
+  // contours). Duck-typed like setBaseText — effects without it are untouched.
+  type FieldAware = { setImageField(field: ImageField | null): void };
+  function feedImageField(effects: ActiveEffect[], field: ImageField | null) {
+    for (const fx of effects) {
+      const inst = fx.instance as unknown as Partial<FieldAware>;
+      if (typeof inst.setImageField === "function") inst.setImageField(field);
+    }
+  }
+
   // Rebuild effects when scene effects change
   useEffect(() => {
     const configs = sceneEffects;
@@ -202,6 +228,7 @@ export function Canvas() {
     }
     if (asciiTextRef.current) {
       feedBaseText(effectsRef.current, asciiTextRef.current);
+      feedImageField(effectsRef.current, fieldRef.current);
     }
   }, [sceneEffects, sceneSeed, grid]);
 
@@ -244,14 +271,19 @@ export function Canvas() {
     pre.style.padding = `${g.padY}px ${g.padX}px`;
     preStyleRef.current = null; // font/padding changed — re-read on next frame
 
-    const text = imageToAscii(img, g, { ramp: asciiRamp });
+    const cfg = asciiConfigFromScene(useEditorStore.getState().scene.ascii);
+    const text = imageToAscii(img, g, cfg);
     pre.textContent = text;
     asciiTextRef.current = text;
+    fieldRef.current = sampleImageField(img, g, cfg);
     basePunchedRef.current = false;
     prevHolesRef.current = new Set();
 
     feedBaseText(effectsRef.current, text);
-  }, [asciiRamp]);
+    feedImageField(effectsRef.current, fieldRef.current);
+    // Stable identity: conversion params (ramp included) are read fresh from
+    // the store; their changes regenerate via the scene.ascii subscription.
+  }, []);
 
   // Load image
   useEffect(() => {
@@ -344,8 +376,10 @@ export function Canvas() {
         const oldA = prev.scene.ascii;
         const newA = state.scene.ascii;
         apply(newA);
-        // If font metrics changed, re-measure grid and regenerate ASCII text
-        if (newA.fontSize !== oldA.fontSize || newA.lineHeight !== oldA.lineHeight || newA.letterSpacing !== oldA.letterSpacing) {
+        // If font metrics or conversion params changed, re-measure grid and regenerate ASCII text
+        const metricsChanged = newA.fontSize !== oldA.fontSize || newA.lineHeight !== oldA.lineHeight || newA.letterSpacing !== oldA.letterSpacing;
+        const convChanged = CONVERSION_KEYS.some((k) => newA[k] !== oldA[k]);
+        if (metricsChanged || convChanged) {
           // Defer regenerate to next frame so the inline styles are applied first
           requestAnimationFrame(() => {
             const img = imgRef.current;
@@ -358,12 +392,15 @@ export function Canvas() {
               // Re-apply centering padding
               pre.style.padding = `${g.padY}px ${g.padX}px`;
               preStyleRef.current = null;
-              const text = imageToAscii(img, g, { ramp: useEditorStore.getState().scene.ascii.ramp });
+              const cfg = asciiConfigFromScene(useEditorStore.getState().scene.ascii);
+              const text = imageToAscii(img, g, cfg);
               pre.textContent = text;
               asciiTextRef.current = text;
+              fieldRef.current = sampleImageField(img, g, cfg);
               basePunchedRef.current = false;
               prevHolesRef.current = new Set();
               feedBaseText(effectsRef.current, text);
+              feedImageField(effectsRef.current, fieldRef.current);
             }
           });
         }
@@ -381,17 +418,40 @@ export function Canvas() {
     }
     const canvas = glCanvasRef.current;
     if (!canvas) return;
-    try {
-      glRendererRef.current = new GlSceneRenderer(canvas);
-    } catch (err) {
-      console.warn("[txtfx] WebGL2 unavailable, staying on 2D renderer:", err);
-      setUseGl(false);
-      return;
-    }
+    let cancelled = false;
+    import("@/engine/gl/renderer").then((mod) => {
+      if (cancelled) return;
+      try {
+        glRendererRef.current = new mod.GlSceneRenderer(canvas!);
+      } catch (err) {
+        console.warn("[txtfx] WebGL2 unavailable, staying on 2D renderer:", err);
+        setUseGl(false);
+        return;
+      }
+      if (cancelled) {
+        glRendererRef.current?.dispose();
+        glRendererRef.current = null;
+        return;
+      }
+      // Sync GL state that was set before the module loaded (viewport, font, backdrop, options)
+      syncGlOptions();
+      const renderer = glRendererRef.current;
+      if (!renderer) return;
+      if (displayRect.w > 0) renderer.setViewport(displayRect.w, displayRect.h, window.devicePixelRatio || 1);
+      if (grid.cols > 0 && asciiRef.current) {
+        const family = getComputedStyle(asciiRef.current).fontFamily || "monospace";
+        renderer.setFont({ fontSize: grid.fontSize, fontFamily: family, charW: grid.charW, charH: grid.charH, dpr: window.devicePixelRatio || 1 });
+        baseCodesRef.current = mod.textToCodes(asciiTextRef.current, grid.cols, grid.rows);
+      }
+      if (imgRef.current) renderer.setBackdrop(showImage ? imgRef.current : null);
+    });
     return () => {
+      cancelled = true;
       glRendererRef.current?.dispose();
       glRendererRef.current = null;
     };
+    // Only re-create the GL renderer when the toggle or image changes.
+    // Font, viewport, backdrop, and options are synced via separate effects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useGl, imageUrl]);
 
@@ -454,28 +514,47 @@ export function Canvas() {
     });
   }, [useGl, showAscii, imageUrl, syncGlOptions]);
 
-  function renderGlFrame(buffers: NonNullable<ReturnType<typeof compositeFrame>["buffers"]>) {
+  function renderGlFrame(
+    buffers: NonNullable<ReturnType<typeof compositeFrame>["buffers"]>,
+    baseCodes: Uint32Array,
+  ) {
     const renderer = glRendererRef.current;
-    if (!renderer || !baseCodesRef.current) return;
+    if (!renderer) return;
     if (renderer.isContextLost()) return;
     renderer.renderFrame({
       grid,
-      baseCodes: baseCodesRef.current,
+      baseCodes,
       composite: buffers,
       showEffects,
     });
+  }
+
+  /**
+   * The rippled base for this frame: when rippleAmount > 0, re-sample the
+   * pristine base glyphs at time-displaced coordinates so the image itself
+   * moves. Amount 0 returns the pristine grid untouched.
+   */
+  function baseCodesForFrame(now: number): Uint32Array | null {
+    const base = baseCodesRef.current;
+    if (!base) return null;
+    const amount = useEditorStore.getState().scene.ascii.rippleAmount ?? 0;
+    if (amount <= 0) return base;
+    warpCodesRef.current = rippleCodes(base, grid.cols, grid.rows, now, amount, warpCodesRef.current);
+    return warpCodesRef.current;
   }
 
   /** One frame through whichever renderer is active. */
   function renderComposite(dt: number, now: number) {
     const currentMask = maskGridRef.current;
     if (useGl && glRendererRef.current) {
+      const baseCodes = baseCodesForFrame(now);
+      if (!baseCodes) return;
       const result = compositeFrame(effectsRef.current, dt, now, currentMask, grid, asciiTextRef.current, {
         buildText: false,
         exposeBuffers: true,
       });
       perfCells.current = result.glowCount;
-      if (result.buffers) renderGlFrame(result.buffers);
+      if (result.buffers) renderGlFrame(result.buffers, baseCodes);
       return;
     }
     const result = compositeFrame(effectsRef.current, dt, now, currentMask, grid, asciiTextRef.current, { buildText: false });
@@ -490,7 +569,9 @@ export function Canvas() {
   useEffect(() => {
     const m = useEditorStore.getState().mask;
     if (m && grid.cols > 0 && imgSize.w > 0) {
-      incrementalMaskRef.current = m.createIncrementalGrid(grid, imgSize.w, imgSize.h);
+      const sr = gridSampleRect(grid, imgSize.w, imgSize.h);
+      sampleRectRef.current = sr;
+      incrementalMaskRef.current = m.createIncrementalGrid(grid, imgSize.w, imgSize.h, sr);
       maskGridRef.current = incrementalMaskRef.current;
     }
   }, [maskVersion, grid, imgSize]);
@@ -517,8 +598,11 @@ export function Canvas() {
       return;
     }
 
-    const scaleX = m.width / canvas.width;
-    const scaleY = m.height / canvas.height;
+    const sr = sampleRectRef.current;
+    const scaleX = (sr?.sw ?? m.width) / canvas.width;
+    const scaleY = (sr?.sh ?? m.height) / canvas.height;
+    const xOff = sr?.sx ?? 0;
+    const yOff = sr?.sy ?? 0;
 
     // Display-pixel bounds to regenerate (whole canvas without a region)
     let dx0 = 0, dy0 = 0, dx1 = canvas.width - 1, dy1 = canvas.height - 1;
@@ -535,8 +619,8 @@ export function Canvas() {
     const imgData = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const mx = Math.floor((x + dx0) * scaleX);
-        const my = Math.floor((y + dy0) * scaleY);
+        const mx = Math.floor(xOff + (x + dx0) * scaleX);
+        const my = Math.floor(yOff + (y + dy0) * scaleY);
         const val = m.get(mx, my);
         const idx = (y * w + x) * 4;
         if (val < 128) {
@@ -577,6 +661,7 @@ export function Canvas() {
     }
     if (asciiTextRef.current) {
       feedBaseText(effectsRef.current, asciiTextRef.current);
+      feedImageField(effectsRef.current, fieldRef.current);
     }
 
     // Simulate forward in fixed timesteps
@@ -847,6 +932,13 @@ export function Canvas() {
     const relX = (e.clientX - canvasX) / displayRect.w;
     const relY = (e.clientY - canvasY) / displayRect.h;
     if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return null;
+    const sr = sampleRectRef.current;
+    if (sr) {
+      return {
+        x: Math.floor(sr.sx + relX * sr.sw),
+        y: Math.floor(sr.sy + relY * sr.sh),
+      };
+    }
     return {
       x: Math.floor(relX * imgSize.w),
       y: Math.floor(relY * imgSize.h),
@@ -1000,6 +1092,17 @@ export function Canvas() {
     e.target.value = "";
   }
 
+  function handleTryExample() {
+    const { scene, imageUrl: img } = createExampleScene();
+    if (!img) {
+      toast("Could not generate example", "warning");
+      return;
+    }
+    const store = useEditorStore.getState();
+    store.setScene(scene);
+    store.setImageUrl(img);
+  }
+
   const isBrushTool = activeTool === "brush-fg" || activeTool === "brush-bg";
   const perfOpenState = showPerf ? "true" : "false";
   const perfDisplayText = playing ? perfText : "paused";
@@ -1020,18 +1123,33 @@ export function Canvas() {
     >
       {draggingOver && (
         <div className="drop-overlay">
-          <UploadSimple size={48} weight="thin" />
+          <UploadSimpleIcon size={48} weight="thin" />
           <div className="drop-overlay-text">Drop image here</div>
         </div>
       )}
 
       {!imageUrl ? (
-        <div className="upload-overlay" onClick={() => fileRef.current?.click()}>
-          <ImageSquare size={48} weight="thin" className="upload-overlay-icon" />
+        <div
+          className="upload-overlay"
+          role="button"
+          tabIndex={0}
+          aria-label="Click or drag an image to get started"
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
+          onClick={() => fileRef.current?.click()}
+        >
+          <ImageSquareIcon size={48} weight="thin" className="upload-overlay-icon" aria-hidden="true" />
           <div className="upload-overlay-text">
             Click or drag an image to get started
           </div>
-          <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFileInput} />
+          <button
+            className="toolbar-share"
+            style={{ marginTop: 8 }}
+            onClick={(e) => { e.stopPropagation(); handleTryExample(); }}
+          >
+            <PlayIcon size={14} style={{ marginRight: 6 }} />
+            Try with example
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFileInput} aria-label="Upload image" />
         </div>
       ) : (
         <div
@@ -1129,11 +1247,11 @@ export function Canvas() {
 
       {imageUrl && (
         <div className="viewport-info">
-          <button className="zoom-btn" onClick={() => setZoom(zoom - 0.25)} title="Zoom out"><Minus size={10} /></button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <button className="zoom-btn" onClick={() => setZoom(zoom + 0.25)} title="Zoom in"><Plus size={10} /></button>
+          <button className="zoom-btn" onClick={() => setZoom(zoom - 0.25)} title="Zoom out" aria-label="Zoom out"><MinusIcon size={10} aria-hidden="true" /></button>
+          <span aria-live="polite">{Math.round(zoom * 100)}%</span>
+          <button className="zoom-btn" onClick={() => setZoom(zoom + 0.25)} title="Zoom in" aria-label="Zoom in"><PlusIcon size={10} aria-hidden="true" /></button>
           {(zoom !== 1 || panX !== 0 || panY !== 0) && (
-            <button className="zoom-btn" onClick={() => { setZoom(1); setPan(0, 0); }} title="Reset view"><ArrowCounterClockwise size={10} /></button>
+            <button className="zoom-btn" onClick={() => { setZoom(1); setPan(0, 0); }} title="Reset view" aria-label="Reset view"><ArrowCounterClockwiseIcon size={10} aria-hidden="true" /></button>
           )}
           <span className="viewport-info-sep">|</span>
           <span>{imgSize.w} x {imgSize.h}</span>
@@ -1162,7 +1280,7 @@ export function Canvas() {
             aria-label="Toggle perf overlay"
             aria-pressed={showPerf}
           >
-            <ChartLine size={13} />
+            <ChartLineIcon size={13} />
           </button>
           <div
             className="perf-panel-clip"
@@ -1176,6 +1294,7 @@ export function Canvas() {
         <div
           ref={brushCircleRef}
           className="brush-circle"
+          aria-hidden="true"
           style={{
             width: brushDiameter,
             height: brushDiameter,

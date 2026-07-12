@@ -3,7 +3,7 @@
 import { useRef, useCallback, useState, useEffect } from "react";
 import { useEditorStore, animationTime } from "@/lib/store";
 import { EFFECT_LABELS } from "@/engine/effects";
-import { SkipBack, Play, Pause, SkipForward, CaretUp, CaretDown } from "@phosphor-icons/react";
+import { SkipBack as SkipBackIcon, Play as PlayIcon, Pause as PauseIcon, SkipForward as SkipForwardIcon, CaretUp as CaretUpIcon, CaretDown as CaretDownIcon } from "@phosphor-icons/react";
 
 export function Timeline() {
   const scene = useEditorStore((s) => s.scene);
@@ -128,7 +128,7 @@ export function Timeline() {
     <div className="timeline" role="region" aria-label="Timeline">
       <div className="timeline-controls">
         <button className="timeline-btn" onClick={handleSkipBack} title="Skip to start" aria-label="Skip to start">
-          <SkipBack size={14} weight="fill" />
+          <SkipBackIcon size={14} weight="fill" />
         </button>
         <button
           className="timeline-btn timeline-btn-play"
@@ -141,10 +141,10 @@ export function Timeline() {
           title={playing ? "Pause" : "Play"}
           aria-label={playing ? "Pause" : "Play"}
         >
-          {playing ? <Pause size={16} weight="fill" /> : <Play size={16} weight="fill" />}
+          {playing ? <PauseIcon size={16} weight="fill" /> : <PlayIcon size={16} weight="fill" />}
         </button>
         <button className="timeline-btn" onClick={handleSkipForward} title="Skip to end" aria-label="Skip to end">
-          <SkipForward size={14} weight="fill" />
+          <SkipForwardIcon size={14} weight="fill" />
         </button>
         <span className="toolbar-sep">|</span>
         <span className="timeline-time" ref={timeDisplayRef}>
@@ -179,7 +179,7 @@ export function Timeline() {
           />
         </span>
         <button className="timeline-btn" onClick={toggleTimeline} title={timelineCollapsed ? "Expand timeline" : "Collapse timeline"}>
-          {timelineCollapsed ? <CaretUp size={14} /> : <CaretDown size={14} />}
+          {timelineCollapsed ? <CaretUpIcon size={14} /> : <CaretDownIcon size={14} />}
         </button>
       </div>
 

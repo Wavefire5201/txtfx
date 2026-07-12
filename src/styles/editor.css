@@ -8,8 +8,8 @@
   --border-active: #3a3a45;
   --text: #aaa;
   --text-bright: #fff;
-  --text-dim: #7a7a7a;
-  --text-muted: #6e6e6e;
+  --text-dim: #8a8a8a;
+  --text-muted: #7a7a7a;
   --accent: #7defa0;
   --accent-bg: #2d5a3d;
   --accent-dim: #1a3828;
@@ -34,8 +34,8 @@ html.light-mode {
   --border-active: rgba(0, 0, 0, 0.18);
   --text: #2c2c3a;
   --text-bright: #111118;
-  --text-dim: #5a5a70;
-  --text-muted: #70708a;
+  --text-dim: #666680;
+  --text-muted: #787890;
   --accent: #1a9a52;
   --accent-bg: #d4f0e0;
   --accent-dim: #e6f7ed;
@@ -247,6 +247,7 @@ body {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--bg-card) transparent;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .properties-panel {
@@ -1460,7 +1461,7 @@ body {
 /* ---- Toast ---- */
 .toast-container {
   position: fixed;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   right: 24px;
   z-index: 1000;
   display: flex;

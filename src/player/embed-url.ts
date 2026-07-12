@@ -22,9 +22,19 @@ export function resolveEmbedUrl(opts: ResolveEmbedOpts): string | null {
   return null;
 }
 
+/** HTML-encode a string for safe use as an attribute value. */
+function escapeAttr(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 /** The copy-paste embed snippet for a shared scene. */
 export function webComponentSnippet(id: string, origin: string): string {
   const base = origin.replace(/\/$/, "");
-  return `<script src="${base}/v1/txtfx-scene.js" async></script>
-<txtfx-scene scene-id="${id}" style="display:block;width:100%;aspect-ratio:16/9"></txtfx-scene>`;
+  return `<script src="${escapeAttr(base)}/v1/txtfx-scene.js" async></script>
+<txtfx-scene scene-id="${escapeAttr(id)}" style="display:block;width:100%;aspect-ratio:16/9"></txtfx-scene>`;
 }

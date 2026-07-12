@@ -95,6 +95,7 @@ declare const SCENE: {
   // Build ASCII from image
   let baseText = "";
   let srcImage: HTMLImageElement | null = null;
+  let maskSampleRect: { sx: number; sy: number; sw: number; sh: number } | null = null;
   function buildAscii(cb: () => void) {
     if (!SCENE.image.data) { cb(); return; }
     const img = new Image();
@@ -110,6 +111,7 @@ declare const SCENE: {
       let sx = 0, sy = 0, sw = iw, sh = ih;
       if (ia > ca) { sw = ih * ca; sx = (iw - sw) / 2; }
       else { sh = iw / ca; sy = (ih - sh) / 2; }
+      maskSampleRect = { sx, sy, sw, sh };
       cx.drawImage(img, sx, sy, sw, sh, 0, 0, cols, rows);
       const d = cx.getImageData(0, 0, cols, rows).data;
       const ramp = SCENE.ascii.ramp || " .`,:;cbaO0%#@";
@@ -145,16 +147,20 @@ declare const SCENE: {
       const cx = cv.getContext("2d")!;
       cx.drawImage(img, 0, 0, maskW, maskH);
       const d = cx.getImageData(0, 0, maskW, maskH).data;
-      // Downsample to grid: average mask values per cell
-      const cellW = maskW / cols;
-      const cellH = maskH / rows;
+      // Downsample to grid: average mask values per cell, accounting for the
+      // same cover-crop sub-rect the ASCII converter samples from.
+      const sr = maskSampleRect;
+      const cellW = (sr?.sw ?? maskW) / cols;
+      const cellH = (sr?.sh ?? maskH) / rows;
+      const xOff = sr?.sx ?? 0;
+      const yOff = sr?.sy ?? 0;
       const values = new Float32Array(cols * rows);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const x0 = Math.floor(c * cellW);
-          const y0 = Math.floor(r * cellH);
-          const x1 = Math.min(Math.floor((c + 1) * cellW), maskW);
-          const y1 = Math.min(Math.floor((r + 1) * cellH), maskH);
+          const x0 = Math.floor(xOff + c * cellW);
+          const y0 = Math.floor(yOff + r * cellH);
+          const x1 = Math.min(Math.floor(xOff + (c + 1) * cellW), maskW);
+          const y1 = Math.min(Math.floor(yOff + (r + 1) * cellH), maskH);
           let sum = 0, count = 0;
           for (let y = y0; y < y1; y++) {
             for (let x = x0; x < x1; x++) {
