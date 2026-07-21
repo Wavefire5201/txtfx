@@ -583,6 +583,16 @@ export function PropertiesPanel() {
           format={(v) => (v === 0 ? "off" : `${Math.round(v * 100)}%`)}
           onChange={(v) => updateAscii({ rippleAmount: v })}
         />
+        <ConversionSlider
+          label="Boil"
+          value={scene.ascii.boil ?? 0}
+          def={0.15}
+          min={0}
+          max={1}
+          step={0.05}
+          format={(v) => (v === 0 ? "off" : `${Math.round(v * 100)}%`)}
+          onChange={(v) => updateAscii({ boil: v })}
+        />
         <div className="prop-row" style={{ marginTop: 8 }}>
           <span className="prop-label" title="Samples per cell — higher recovers more detail from the image">Detail</span>
           <Select

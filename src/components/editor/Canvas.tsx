@@ -5,7 +5,7 @@ import { useEditorStore, animationTime, pushMaskHistory } from "@/lib/store";
 import { loadState } from "@/lib/cache";
 import { applySharedScene } from "@/lib/apply-scene";
 import { Mask, IncrementalMaskGrid, type MaskDirtyRect } from "@/engine/mask";
-import { measureGrid, imageToAscii, sampleImageField, sampleMeanColor, asciiConfigFromScene, gridSampleRect } from "@/engine/ascii";
+import { measureGrid, imageToAscii, sampleImageField, sampleMeanColor, asciiConfigFromScene, gridSampleRect, imageFieldToCodes } from "@/engine/ascii";
 import { createEffect } from "@/engine/effects";
 import { compositeFrame, collectHoles, holesChanged, punchHoles, type ActiveEffect, type GlowCell } from "@/engine/renderer";
 import { drawEffectCells, type EffectCanvasLayout } from "@/engine/effect-canvas";
@@ -115,7 +115,44 @@ export function Canvas() {
   // Scratch buffer for the rippled base (image-itself-moves warp); reused per
   // frame so we don't allocate a cols×rows array 60×/sec.
   const warpCodesRef = useRef<Uint32Array>(new Uint32Array(0));
+  const boilCodesRef = useRef<Uint32Array>(new Uint32Array(0));
   const sampleRectRef = useRef<{ sx: number; sy: number; sw: number; sh: number } | null>(null);
+  const [baseCodesVersion, setBaseCodesVersion] = useState(0);
+
+  // pointer for parallax
+  const pointerRef = useRef({ x: 0, y: 0, easedX: 0, easedY: 0 });
+  const parallaxAnimRef = useRef(0);
+  const parallaxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      pointerRef.current.x = (e.clientX - cx) / cx;
+      pointerRef.current.y = (e.clientY - cy) / cy;
+    };
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    
+    let lastTime = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+      const p = pointerRef.current;
+      p.easedX += (p.x - p.easedX) * (1 - Math.exp(-10 * dt));
+      p.easedY += (p.y - p.easedY) * (1 - Math.exp(-10 * dt));
+      
+      if (parallaxRef.current) {
+        parallaxRef.current.style.transform = `translate(${p.easedX * -12}px, ${p.easedY * -12}px)`;
+      }
+      parallaxAnimRef.current = requestAnimationFrame(tick);
+    };
+    parallaxAnimRef.current = requestAnimationFrame(tick);
+    
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      cancelAnimationFrame(parallaxAnimRef.current);
+    };
+  }, []);
 
   // Restore auto-saved scene on mount
   useEffect(() => {
@@ -491,6 +528,7 @@ export function Canvas() {
       dpr: window.devicePixelRatio || 1,
     });
     baseCodesRef.current = textToCodes(asciiTextRef.current, grid.cols, grid.rows);
+    setBaseCodesVersion(v => v + 1);
   }, [useGl, grid]);
 
   useEffect(() => {
@@ -537,10 +575,27 @@ export function Canvas() {
   function baseCodesForFrame(now: number): Uint32Array | null {
     const base = baseCodesRef.current;
     if (!base) return null;
-    const amount = useEditorStore.getState().scene.ascii.rippleAmount ?? 0;
-    if (amount <= 0) return base;
-    warpCodesRef.current = rippleCodes(base, grid.cols, grid.rows, now, amount, warpCodesRef.current);
-    return warpCodesRef.current;
+    
+    const sceneAscii = useEditorStore.getState().scene.ascii;
+    const cfg = asciiConfigFromScene(sceneAscii);
+    const boil = cfg.boil ?? 0;
+    const amount = sceneAscii.rippleAmount ?? 0;
+    
+    if (boil === 0 && amount === 0) return base;
+
+    let codes = base;
+    
+    if (boil > 0 && fieldRef.current) {
+      boilCodesRef.current = imageFieldToCodes(fieldRef.current, grid, cfg, now, boilCodesRef.current);
+      codes = boilCodesRef.current;
+    }
+    
+    if (amount > 0) {
+      warpCodesRef.current = rippleCodes(codes, grid.cols, grid.rows, now, amount, warpCodesRef.current);
+      codes = warpCodesRef.current;
+    }
+    
+    return codes;
   }
 
   /** One frame through whichever renderer is active. */
@@ -881,7 +936,7 @@ export function Canvas() {
     // renderGlow/simulateToTime are recreated each render but behaviorally
     // stable; including them would re-simulate (and re-randomize) on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, currentTime, grid, sceneEffects, useGl]);
+  }, [playing, currentTime, grid, sceneEffects, useGl, baseCodesVersion]);
 
   // A seed reroll re-randomizes every effect's stream. Re-simulate to the
   // current playhead so the preview updates in place — otherwise the effects
@@ -1171,6 +1226,7 @@ export function Canvas() {
             if (bc) bc.style.display = "none";
           }}
         >
+          <div ref={parallaxRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
           <div
             ref={bgRef}
             className="hero-bg"
@@ -1242,6 +1298,7 @@ export function Canvas() {
               visibility: showMask ? "visible" : "hidden",
             }}
           />
+          </div>
         </div>
       )}
 

@@ -35,6 +35,8 @@ export interface AsciiConfig {
   dither?: number;
   /** Samples per cell axis (1..4). S×S subpixels are averaged per cell. */
   supersample?: number;
+  /** Amount of time-based noise (boil), 0..1. */
+  boil?: number;
 }
 
 /** Conversion-relevant subset of `scene.ascii`, in `imageToAscii` config form. */
@@ -61,6 +63,7 @@ export function asciiConfigFromScene(a: {
     edgeThreshold: a.edgeThreshold,
     dither: a.dither,
     supersample: a.supersample,
+    boil: (a as any).boil,
   };
 }
 
@@ -160,7 +163,16 @@ export function gridSampleRect(grid: GridInfo, imgW: number, imgH: number) {
   };
 }
 
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const BLUE_NOISE_8 = [
+  11, 46, 22, 54, 3, 41, 14, 55,
+  61, 2, 36, 15, 60, 28, 48, 25,
+  27, 50, 9, 62, 7, 53, 19, 39,
+  43, 18, 32, 45, 34, 21, 63, 1,
+  5, 38, 56, 13, 58, 44, 10, 35,
+  52, 24, 8, 42, 26, 6, 49, 23,
+  16, 59, 29, 57, 40, 51, 31, 47,
+  37, 12, 4, 33, 20, 30, 0, 17
+];
 const EDGE_GLYPHS = ["-", "\\", "|", "/"];
 const TAN_22_5 = 0.41421356237;
 
@@ -282,7 +294,7 @@ export function imageToAscii(
         continue;
       }
       let q = Math.pow(1 - lum[idx], gamma) * N;
-      if (dither > 0) q += ((BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * dither;
+      if (dither > 0) q += ((BLUE_NOISE_8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 - 0.5) * dither;
       const qi = Math.floor(q);
       line += ramp[qi < 0 ? 0 : qi > N ? N : qi];
     }
@@ -420,4 +432,72 @@ export function sampleMeanColor(img: ImageLike): [number, number, number] {
   } catch {
     return [40, 40, 50];
   }
+}
+
+/**
+ * Rapidly converts an existing ImageField into an array of Uint32 character codes.
+ * Extremely fast (no canvas read, no tone mapping needed), making it suitable
+ * for per-frame animation like text "boiling".
+ */
+export function imageFieldToCodes(
+  field: ImageField,
+  grid: GridInfo,
+  config: AsciiConfig = {},
+  time: number = 0,
+  out?: Uint32Array
+): Uint32Array {
+  const { cols, rows } = grid;
+  const n = cols * rows;
+  if (!out || out.length < n) out = new Uint32Array(n);
+  if (n === 0) return out;
+
+  const ramp = config.ramp || DEFAULT_RAMP;
+  const gamma = config.gamma ?? 1.0;
+  const dither = config.dither ?? 0;
+  const boil = config.boil ?? 0;
+  const N = ramp.length - 1;
+
+  const rampCodes = new Uint32Array(ramp.length);
+  for (let i = 0; i < ramp.length; i++) rampCodes[i] = ramp.codePointAt(i) || 32;
+  const EDGE_CODES = new Uint32Array(4);
+  for (let i = 0; i < 4; i++) EDGE_CODES[i] = EDGE_GLYPHS[i].codePointAt(0) || 32;
+
+  const hash = (x: number, y: number, t: number) => {
+    return (Math.sin(x * 12.9898 + y * 78.233 + t * 37.719) * 43758.5453) % 1;
+  };
+
+  const edges = config.edges ?? false;
+  const threshold = config.edgeThreshold ?? 0.35;
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const idx = y * cols + x;
+      if (edges) {
+        const gx = field.gradXAt(y, x);
+        const gy = field.gradYAt(y, x);
+        const mag = Math.sqrt(gx * gx + gy * gy);
+        if (mag >= threshold) {
+          const ax = Math.abs(gx);
+          const ay = Math.abs(gy);
+          let g: number;
+          if (ay <= ax * TAN_22_5) g = 3;
+          else if (ax <= ay * TAN_22_5) g = 1;
+          else g = gx * gy > 0 ? 4 : 2;
+          out[idx] = EDGE_CODES[g - 1];
+          continue;
+        }
+      }
+
+      let q = Math.pow(1 - field.lumAt(y, x), gamma) * N;
+      if (dither > 0) q += ((BLUE_NOISE_8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 - 0.5) * dither;
+      if (boil > 0) {
+        const noise = hash(x, y, Math.floor(time * 8)) - 0.5;
+        q += noise * boil * N * 2.0;
+      }
+      
+      const qi = Math.floor(q);
+      out[idx] = rampCodes[qi < 0 ? 0 : qi > N ? N : qi];
+    }
+  }
+  return out;
 }

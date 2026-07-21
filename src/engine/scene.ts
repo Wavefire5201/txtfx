@@ -40,6 +40,8 @@ export interface SceneData {
     dither?: number;
     /** Supersampling factor, 1..4. Default 3. */
     supersample?: number;
+    /** Amount of time-based noise (boil), 0..1. Default 0. */
+    boil?: number;
     // Display/animation controls (do NOT re-run image conversion).
     /**
      * Water-ripple amplitude, 0..1. Animates the image's own glyphs (they
@@ -95,8 +97,9 @@ export function createDefaultScene(): SceneData {
       autoContrast: false,
       edges: false,
       edgeThreshold: 0.35,
-      dither: 0,
+      dither: 0.2, // use blue noise dither by default
       supersample: 3,
+      boil: 0.15, // add subtle boiling noise by default
     },
     mask: { data: "", feather: 4 },
     effects: [],
