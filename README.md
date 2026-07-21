@@ -9,7 +9,7 @@ Turn any image into animated ASCII art. Drop an image, convert it to ASCII, laye
 - **Image to ASCII** — adjustable font size, line height, letter spacing, character ramp, gamma, and blend modes
 - **Mask painting** — brush foreground/background regions to control where effects appear
 - **Timeline** — schedule effects across a timeline, loop playback, scrub and preview
-- **12 built-in effects** — twinkle, meteor, rain, snow, fire, matrix, scanline, glitch, typewriter, decode, firework, custom emitter
+- **18 built-in effects** — twinkle, meteor, rain, snow, fire, matrix, scanline, glitch, typewriter, decode, firework, custom emitter, plasma, aurora, game of life, spiral, orbit, lightning (preview them all in the effects gallery at `/effects`)
 - **Deterministic & seeded** — a scene seed drives all effect randomness, so previews scrub stably, loops are seamless, and exports are byte-reproducible (reroll the seed for a fresh variant)
 - **Export** — PNG still, GIF, MP4/WebM video, transparent WebM (VP8/VP9 alpha), animated APNG, standalone HTML, and inline embed snippet
 - **Share** — short links (`/s/<id>`) backed by a database + image CDN, with a read-only viewer and social/OG previews

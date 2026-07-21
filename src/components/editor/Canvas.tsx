@@ -852,7 +852,7 @@ export function Canvas() {
   // When scrubbing while paused or editing effects while paused, re-render.
   useEffect(() => {
     if (playing) return;
-    if (grid.cols <= 0 || effectsRef.current.length === 0) return;
+    if (grid.cols <= 0) return;
 
     // Just transitioned from playing → paused: effects already have correct state
     // from the last animation frame. Don't re-simulate. Guard subsequent renders
