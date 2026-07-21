@@ -574,6 +574,16 @@ export function PropertiesPanel() {
           onChange={(v) => updateAscii({ dither: v })}
         />
         <ConversionSlider
+          label="Cutoff"
+          value={scene.ascii.emptyThreshold ?? 0}
+          def={0}
+          min={0}
+          max={1}
+          step={0.05}
+          format={(v) => (v === 0 ? "off" : `${Math.round(v * 100)}%`)}
+          onChange={(v) => updateAscii({ emptyThreshold: v })}
+        />
+        <ConversionSlider
           label="Ripple"
           value={scene.ascii.rippleAmount ?? 0}
           def={0}

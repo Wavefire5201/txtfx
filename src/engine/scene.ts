@@ -42,6 +42,8 @@ export interface SceneData {
     supersample?: number;
     /** Amount of time-based noise (boil), 0..1. Default 0. */
     boil?: number;
+    /** Luminance threshold below which cells map to space, 0..1. Default 0. */
+    emptyThreshold?: number;
     // Display/animation controls (do NOT re-run image conversion).
     /**
      * Water-ripple amplitude, 0..1. Animates the image's own glyphs (they

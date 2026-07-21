@@ -37,6 +37,8 @@ export interface AsciiConfig {
   supersample?: number;
   /** Amount of time-based noise (boil), 0..1. */
   boil?: number;
+  /** Luminance threshold below which cells map to space, 0..1. */
+  emptyThreshold?: number;
 }
 
 /** Conversion-relevant subset of `scene.ascii`, in `imageToAscii` config form. */
@@ -64,6 +66,7 @@ export function asciiConfigFromScene(a: {
     dither: a.dither,
     supersample: a.supersample,
     boil: (a as Record<string, unknown>).boil as number | undefined,
+    emptyThreshold: (a as Record<string, unknown>).emptyThreshold as number | undefined,
   };
 }
 
@@ -217,7 +220,8 @@ export function imageToAscii(
     const rowBase = ((y / S) | 0) * cols;
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
-      lum[rowBase + ((x / S) | 0)] += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const alpha = data[i + 3] / 255;
+      lum[rowBase + ((x / S) | 0)] += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * alpha;
     }
   }
   const invSamples = 1 / (255 * S * S);
@@ -282,6 +286,7 @@ export function imageToAscii(
   }
 
   // Quantize to the ramp (+ optional ordered dither)
+  const emptyThreshold = config.emptyThreshold ?? 0;
   const N = ramp.length - 1;
   let out = "";
   for (let y = 0; y < rows; y++) {
@@ -291,6 +296,10 @@ export function imageToAscii(
       const g = edgeGlyph ? edgeGlyph[idx] : 0;
       if (g > 0) {
         line += EDGE_GLYPHS[g - 1];
+        continue;
+      }
+      if (lum[idx] <= emptyThreshold && emptyThreshold > 0) {
+        line += " ";
         continue;
       }
       let q = Math.pow(1 - lum[idx], gamma) * N;
@@ -345,7 +354,8 @@ export function sampleImageField(
     const rowBase = ((y / S) | 0) * cols;
     for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
-      tmp[rowBase + ((x / S) | 0)] += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const alpha = data[i + 3] / 255;
+      tmp[rowBase + ((x / S) | 0)] += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * alpha;
     }
   }
   const invSamples = 1 / (255 * S * S);
@@ -468,6 +478,7 @@ export function imageFieldToCodes(
 
   const edges = config.edges ?? false;
   const threshold = config.edgeThreshold ?? 0.35;
+  const emptyThreshold = config.emptyThreshold ?? 0;
 
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
@@ -488,7 +499,13 @@ export function imageFieldToCodes(
         }
       }
 
-      let q = Math.pow(1 - field.lumAt(y, x), gamma) * N;
+      const lum = field.lumAt(y, x);
+      if (lum <= emptyThreshold && emptyThreshold > 0) {
+        out[idx] = 32; // space character
+        continue;
+      }
+
+      let q = Math.pow(1 - lum, gamma) * N;
       if (dither > 0) q += ((BLUE_NOISE_8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 - 0.5) * dither;
       if (boil > 0) {
         const noise = hash(x, y, Math.floor(time * 8)) - 0.5;

@@ -139,40 +139,7 @@ export function Canvas() {
   const sampleRectRef = useRef<{ sx: number; sy: number; sw: number; sh: number } | null>(null);
   const [baseCodesVersion, setBaseCodesVersion] = useState(0);
 
-  // pointer for parallax
-  const pointerRef = useRef({ x: 0, y: 0, easedX: 0, easedY: 0 });
-  const parallaxAnimRef = useRef(0);
-  const parallaxRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      const cx = window.innerWidth / 2;
-      const cy = window.innerHeight / 2;
-      pointerRef.current.x = (e.clientX - cx) / cx;
-      pointerRef.current.y = (e.clientY - cy) / cy;
-    };
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    
-    let lastTime = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min((now - lastTime) / 1000, 0.1);
-      lastTime = now;
-      const p = pointerRef.current;
-      p.easedX += (p.x - p.easedX) * (1 - Math.exp(-10 * dt));
-      p.easedY += (p.y - p.easedY) * (1 - Math.exp(-10 * dt));
-      
-      if (parallaxRef.current) {
-        parallaxRef.current.style.transform = `translate(${p.easedX * -12}px, ${p.easedY * -12}px)`;
-      }
-      parallaxAnimRef.current = requestAnimationFrame(tick);
-    };
-    parallaxAnimRef.current = requestAnimationFrame(tick);
-    
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      cancelAnimationFrame(parallaxAnimRef.current);
-    };
-  }, []);
 
   // Restore auto-saved scene on mount
   useEffect(() => {
@@ -1227,7 +1194,6 @@ export function Canvas() {
             if (bc) bc.style.display = "none";
           }}
         >
-          <div ref={parallaxRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
           <div
             ref={bgRef}
             className="hero-bg"
@@ -1299,7 +1265,6 @@ export function Canvas() {
               visibility: showMask ? "visible" : "hidden",
             }}
           />
-          </div>
         </div>
       )}
 
