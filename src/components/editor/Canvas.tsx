@@ -31,6 +31,26 @@ const CONVERSION_KEYS = [
   "edges", "edgeThreshold", "dither", "supersample",
 ] as const;
 
+// Feed base text to text-dependent effects
+function feedBaseText(effects: ActiveEffect[], text: string) {
+  for (const fx of effects) {
+    const inst = fx.instance;
+    if ("setBaseText" in inst && typeof (inst as TypewriterEffect | DecodeEffect).setBaseText === "function") {
+      (inst as TypewriterEffect | DecodeEffect).setBaseText(text);
+    }
+  }
+}
+
+// Feed the per-cell image field to image-aware effects (e.g. rain follows
+// contours). Duck-typed like setBaseText — effects without it are untouched.
+type FieldAware = { setImageField(field: ImageField | null): void };
+function feedImageField(effects: ActiveEffect[], field: ImageField | null) {
+  for (const fx of effects) {
+    const inst = fx.instance as unknown as Partial<FieldAware>;
+    if (typeof inst.setImageField === "function") inst.setImageField(field);
+  }
+}
+
 export function Canvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const asciiRef = useRef<HTMLPreElement>(null);
@@ -203,25 +223,6 @@ export function Canvas() {
     }).catch(() => { /* storage unavailable */ });
   }, []);
 
-  // Feed base text to text-dependent effects
-  function feedBaseText(effects: ActiveEffect[], text: string) {
-    for (const fx of effects) {
-      const inst = fx.instance;
-      if ("setBaseText" in inst && typeof (inst as TypewriterEffect | DecodeEffect).setBaseText === "function") {
-        (inst as TypewriterEffect | DecodeEffect).setBaseText(text);
-      }
-    }
-  }
-
-  // Feed the per-cell image field to image-aware effects (e.g. rain follows
-  // contours). Duck-typed like setBaseText — effects without it are untouched.
-  type FieldAware = { setImageField(field: ImageField | null): void };
-  function feedImageField(effects: ActiveEffect[], field: ImageField | null) {
-    for (const fx of effects) {
-      const inst = fx.instance as unknown as Partial<FieldAware>;
-      if (typeof inst.setImageField === "function") inst.setImageField(field);
-    }
-  }
 
   // Rebuild effects when scene effects change
   useEffect(() => {

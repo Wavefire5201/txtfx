@@ -63,7 +63,7 @@ export function asciiConfigFromScene(a: {
     edgeThreshold: a.edgeThreshold,
     dither: a.dither,
     supersample: a.supersample,
-    boil: (a as any).boil,
+    boil: (a as Record<string, unknown>).boil as number | undefined,
   };
 }
 
