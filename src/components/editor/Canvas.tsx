@@ -28,7 +28,7 @@ const EMPTY_MASK: MaskGrid = { get: () => 1 };
 // are style-only, applied via refs without regenerating)
 const CONVERSION_KEYS = [
   "ramp", "gamma", "brightness", "contrast", "invert", "autoContrast",
-  "edges", "edgeThreshold", "dither", "supersample",
+  "edges", "edgeThreshold", "dither", "supersample", "emptyThreshold",
 ] as const;
 
 // Feed base text to text-dependent effects
