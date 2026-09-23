@@ -5,7 +5,9 @@ const config = {
   async headers() {
     const baseCsp = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      // blob: + jsDelivr: onnxruntime-web (mask tools) imports its wasm loader
+      // from jsDelivr, pinned by transformers.js, or from a cached blob URL.
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net",
       "style-src 'self' 'unsafe-inline'",
       "img-src * blob: data:",
       "font-src 'self' data:",

@@ -1974,3 +1974,62 @@ body {
     display: none;
   }
 }
+
+/* ML mask tools */
+.mask-hint {
+  margin: 10px 0 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.mask-clear-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.segment-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.segment-status-bar {
+  height: 2px;
+  background: var(--border);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.segment-status-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s;
+}
+
+.segment-status-bar[data-indeterminate="true"] > div {
+  animation: segment-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes segment-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+.object-point {
+  position: absolute;
+  z-index: 6;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.object-point--include { background: var(--accent); }
+.object-point--exclude { background: var(--danger); }

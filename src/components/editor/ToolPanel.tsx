@@ -17,14 +17,33 @@ import {
   CommandIcon,
   ControlIcon,
   ArrowFatUpIcon,
+  CursorClickIcon,
+  SparkleIcon,
 } from "@phosphor-icons/react";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { clearObjectSelection, runDetectSubject } from "@/lib/segment/actions";
+import { MODEL_DOWNLOAD_MB, preferredDevice } from "@/lib/segment/client";
+
+// Set once the user has agreed to the subject model download; afterwards the
+// browser serves it from cache and the confirmation would only be noise.
+const SUBJECT_CONSENT_KEY = "txtfx-subject-model-ok";
+
+function readConsent(): boolean {
+  try { return localStorage.getItem(SUBJECT_CONSENT_KEY) === "1"; } catch { return false; }
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  img.src = url;
+  return img.decode().then(() => img);
+}
 
 const noopSubscribe = () => () => {};
 const isMacSnapshot = () => /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
 export function ToolPanel() {
   const [clearMaskOpen, setClearMaskOpen] = useState(false);
+  const [subjectConfirm, setSubjectConfirm] = useState<number | null>(null); // download MB
   // Client-only constant; server snapshot is false so hydration stays consistent.
   const isMac = useSyncExternalStore(noopSubscribe, isMacSnapshot, () => false);
   const ModKey = isMac ? <CommandIcon size={10} weight="bold" /> : <ControlIcon size={10} weight="bold" />;
@@ -43,6 +62,8 @@ export function ToolPanel() {
   const mask = useEditorStore((s) => s.mask);
   const bumpMaskVersion = useEditorStore((s) => s.bumpMaskVersion);
   const collapsed = useEditorStore((s) => s.leftPanelCollapsed);
+  const imageUrl = useEditorStore((s) => s.imageUrl);
+  const segmentStatus = useEditorStore((s) => s.segmentStatus);
   const toggleCollapsed = useEditorStore((s) => s.toggleLeftPanel);
 
   const tools = [
@@ -50,9 +71,21 @@ export function ToolPanel() {
     { id: "brush-fg" as const, icon: <PaintBrushIcon size={16} />, title: "Foreground brush (B)", shortcut: "B" },
     { id: "brush-bg" as const, icon: <PaintBrushHouseholdIcon size={16} />, title: "Background brush (N)", shortcut: "N" },
     { id: "pan" as const, icon: <HandIcon size={16} />, title: "Pan (V)", shortcut: "V" },
+    { id: "object-select" as const, icon: <CursorClickIcon size={16} />, title: "Object select (O)", shortcut: "O" },
   ];
 
+  async function detectSubject() {
+    if (!imageUrl) return;
+    runDetectSubject(await loadImage(imageUrl));
+  }
+
+  async function handleDetectSubject() {
+    if (readConsent()) return detectSubject();
+    setSubjectConfirm(MODEL_DOWNLOAD_MB.subject[await preferredDevice()]);
+  }
+
   function handleClearMask() {
+    clearObjectSelection();
     if (mask) {
       mask.clear(255);
       bumpMaskVersion();
@@ -190,6 +223,37 @@ export function ToolPanel() {
           <Slider.Thumb className="slider-thumb" aria-label="Feather" />
         </Slider.Root>
 
+        {activeTool === "object-select" && (
+          <p className="mask-hint">Click an object to mask it. Alt-click excludes a spot. Esc starts a new object.</p>
+        )}
+        <button
+          className="mask-clear-btn"
+          onClick={handleDetectSubject}
+          disabled={!imageUrl || !!segmentStatus}
+          title="Mask the main subject automatically"
+        >
+          <SparkleIcon size={12} />
+          <span>Detect subject</span>
+        </button>
+        {segmentStatus && (
+          <div className="segment-status" role="status">
+            <span>{segmentStatus.label}{segmentStatus.progress !== null ? ` ${Math.round(segmentStatus.progress * 100)}%` : "…"}</span>
+            <div className="segment-status-bar" data-indeterminate={segmentStatus.progress === null}>
+              <div style={{ width: `${(segmentStatus.progress ?? 1) * 100}%` }} />
+            </div>
+          </div>
+        )}
+        <ConfirmDialog
+          open={subjectConfirm !== null}
+          onOpenChange={(open) => { if (!open) setSubjectConfirm(null); }}
+          title="Download subject model"
+          description={`Detecting the subject runs a model in your browser. It downloads about ${subjectConfirm ?? ""} MB once, then loads from cache. Your image never leaves your device.`}
+          confirmLabel="Download and detect"
+          onConfirm={() => {
+            try { localStorage.setItem(SUBJECT_CONSENT_KEY, "1"); } catch { /* private mode: ask again next time */ }
+            detectSubject();
+          }}
+        />
         <button className="mask-clear-btn" onClick={() => setClearMaskOpen(true)}>
           <EraserIcon size={12} />
           <span>Clear mask</span>
@@ -250,6 +314,7 @@ export function ToolPanel() {
           <div className="shortcut-item"><span className="kbd-group"><kbd>B</kbd></span><span>Foreground brush</span></div>
           <div className="shortcut-item"><span className="kbd-group"><kbd>N</kbd></span><span>Background brush</span></div>
           <div className="shortcut-item"><span className="kbd-group"><kbd>V</kbd></span><span>Pan tool</span></div>
+          <div className="shortcut-item"><span className="kbd-group"><kbd>O</kbd></span><span>Object select</span></div>
           <div className="shortcut-item"><span className="kbd-group"><kbd>M</kbd></span><span>Toggle mask</span></div>
           <div className="shortcut-item"><span className="kbd-group"><kbd>[</kbd><kbd>]</kbd></span><span>Brush size</span></div>
           <div className="shortcut-item"><span className="kbd-group"><kbd>Home</kbd></span><span>Skip to start</span></div>

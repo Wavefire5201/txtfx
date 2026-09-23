@@ -21,6 +21,7 @@ import { toast } from "./Toast";
 import type { TypewriterEffect } from "@/engine/effects/typewriter";
 import type { DecodeEffect } from "@/engine/effects/decode";
 import { createExampleScene } from "@/lib/example-scene";
+import { addObjectPoint, clearObjectSelection, warmObjectSelect } from "@/lib/segment/actions";
 
 const EMPTY_MASK: MaskGrid = { get: () => 1 };
 
@@ -84,6 +85,7 @@ export function Canvas() {
   const initMask = useEditorStore((s) => s.initMask);
   const maskVersion = useEditorStore((s) => s.maskVersion);
   const bumpMaskVersion = useEditorStore((s) => s.bumpMaskVersion);
+  const objectPoints = useEditorStore((s) => s.objectPoints);
   const zoom = useEditorStore((s) => s.zoom);
   const setZoom = useEditorStore((s) => s.setZoom);
   const panX = useEditorStore((s) => s.panX);
@@ -944,8 +946,17 @@ export function Canvas() {
     return () => window.removeEventListener("beforeunload", handler);
   }, []);
 
+  // Object select: download the model and encode the image ahead of the first
+  // click. Leaving the tool or changing image finishes the current object.
+  useEffect(() => {
+    if (activeTool !== "object-select") return;
+    const img = imgRef.current;
+    if (img && imgSize.w > 0) warmObjectSelect(img);
+    return () => clearObjectSelection();
+  }, [activeTool, imageUrl, imgSize]);
+
   // Mask painting
-  function getMaskCoords(e: React.MouseEvent): { x: number; y: number } | null {
+  function getMaskCoords(e: React.MouseEvent): { x: number; y: number; rx: number; ry: number } | null {
     const container = containerRef.current;
     if (!container || !imgRef.current) return null;
     if (displayRect.w === 0 || displayRect.h === 0) return null;
@@ -960,11 +971,15 @@ export function Canvas() {
       return {
         x: Math.floor(sr.sx + relX * sr.sw),
         y: Math.floor(sr.sy + relY * sr.sh),
+        rx: relX,
+        ry: relY,
       };
     }
     return {
       x: Math.floor(relX * imgSize.w),
       y: Math.floor(relY * imgSize.h),
+      rx: relX,
+      ry: relY,
     };
   }
 
@@ -1029,6 +1044,14 @@ export function Canvas() {
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (activeTool === "object-select") {
+      e.preventDefault();
+      const coords = getMaskCoords(e);
+      if (!coords || !imgRef.current) return;
+      // Alt/Shift-click marks a point that is NOT part of the object
+      addObjectPoint(imgRef.current, { ...coords, positive: !(e.altKey || e.shiftKey) });
+      return;
+    }
     if (activeTool === "pan") {
       e.preventDefault();
       panStartRef.current = { x: e.clientX, y: e.clientY, startPanX: panX, startPanY: panY };
@@ -1127,6 +1150,10 @@ export function Canvas() {
   }
 
   const isBrushTool = activeTool === "brush-fg" || activeTool === "brush-bg";
+  const cursor = activeTool === "pan" ? "grab"
+    : isBrushTool ? "none"
+    : activeTool === "object-select" ? "crosshair"
+    : undefined;
   const perfOpenState = showPerf ? "true" : "false";
   const perfDisplayText = playing ? perfText : "paused";
 
@@ -1142,7 +1169,7 @@ export function Canvas() {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      style={{ cursor: activeTool === "pan" ? "grab" : isBrushTool ? "none" : undefined }}
+      style={{ cursor }}
     >
       {draggingOver && (
         <div className="drop-overlay">
@@ -1265,6 +1292,14 @@ export function Canvas() {
               visibility: showMask ? "visible" : "hidden",
             }}
           />
+          {activeTool === "object-select" && objectPoints.map((p, i) => (
+            <div
+              key={i}
+              className={`object-point ${p.positive ? "object-point--include" : "object-point--exclude"}`}
+              aria-hidden="true"
+              style={{ left: `${p.rx * 100}%`, top: `${p.ry * 100}%` }}
+            />
+          ))}
         </div>
       )}
 

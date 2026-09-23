@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useEditorStore } from "@/lib/store";
+import { clearObjectSelection } from "@/lib/segment/actions";
 import { Question as QuestionIcon } from "@phosphor-icons/react";
 
 const ALL_SHORTCUTS = [
@@ -10,6 +11,8 @@ const ALL_SHORTCUTS = [
   { keys: ["B"], desc: "Foreground brush" },
   { keys: ["N"], desc: "Background brush" },
   { keys: ["V"], desc: "Pan tool" },
+  { keys: ["O"], desc: "Object select" },
+  { keys: ["Esc"], desc: "Finish selected object" },
   { keys: ["M"], desc: "Toggle mask" },
   { keys: ["["], desc: "Decrease brush size" },
   { keys: ["]"], desc: "Increase brush size" },
@@ -70,6 +73,12 @@ export function KeyboardShortcuts() {
           break;
         case "KeyV":
           store.setActiveTool("pan");
+          break;
+        case "KeyO":
+          store.setActiveTool("object-select");
+          break;
+        case "Escape":
+          if (store.objectPoints.length) clearObjectSelection();
           break;
         case "KeyM":
           store.toggleLayer("mask");

@@ -6,8 +6,20 @@ import type { EffectType, MaskRegion } from "@/engine/effects/types";
 import { Mask } from "@/engine/mask";
 import { saveState } from "@/lib/cache";
 import { clearGlowCache } from "@/engine/glow-cache";
+import type { SegmentPoint } from "@/lib/segment/protocol";
 
-type Tool = "select" | "brush-fg" | "brush-bg" | "pan";
+type Tool = "select" | "brush-fg" | "brush-bg" | "pan" | "object-select";
+
+/** An object-select click: image pixels for the model, plus its position
+ * relative to the displayed canvas (0..1) for drawing the marker. */
+export type ObjectPoint = SegmentPoint & { rx: number; ry: number };
+
+/** Background model work (download / inference) shown in the tool panel. */
+export interface SegmentStatus {
+  label: string;
+  /** 0..1 while downloading, null when indeterminate */
+  progress: number | null;
+}
 
 interface EditorState {
   // Scene
@@ -41,6 +53,11 @@ interface EditorState {
   setMaskFeather: (feather: number) => void;
   brushSize: number;
   setBrushSize: (size: number) => void;
+  /** Click points of the object currently being selected (image pixels) */
+  objectPoints: ObjectPoint[];
+  setObjectPoints: (points: ObjectPoint[]) => void;
+  segmentStatus: SegmentStatus | null;
+  setSegmentStatus: (status: SegmentStatus | null) => void;
 
   // Tools
   activeTool: Tool;
@@ -242,6 +259,10 @@ export const useEditorStore = create<EditorState>((set) => ({
   setMaskFeather: (feather) => set({ maskFeather: feather }),
   brushSize: 24,
   setBrushSize: (size) => set({ brushSize: size }),
+  objectPoints: [],
+  setObjectPoints: (points) => set({ objectPoints: points }),
+  segmentStatus: null,
+  setSegmentStatus: (status) => set({ segmentStatus: status }),
 
   activeTool: "select",
   setActiveTool: (tool) => set({ activeTool: tool }),
