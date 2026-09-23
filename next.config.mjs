@@ -7,7 +7,7 @@ const config = {
       "default-src 'self'",
       // blob: + jsDelivr: onnxruntime-web (mask tools) imports its wasm loader
       // from jsDelivr, pinned by transformers.js, or from a cached blob URL.
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net https://va.vercel-scripts.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src * blob: data:",
       "font-src 'self' data:",
