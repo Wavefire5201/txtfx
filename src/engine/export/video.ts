@@ -6,7 +6,7 @@ import { BaseLayer, codesToLines, feedEffects, isBaseAnimated } from "../base-la
 import { compositeFrame, fastForwardEffects, type ActiveEffect } from "../renderer";
 import { createEffect } from "../effects";
 import { getGlowSprite } from "../glow-cache";
-import { ADVANCE_MEASURE_PX, cellSize, glowScaleFor, parseFontSize } from "../font-size";
+import { ADVANCE_MEASURE_PX, fitGrid, parseFontSize } from "../font-size";
 import {
   createAnyCanvas,
   get2d,
@@ -96,7 +96,10 @@ export function measureCharDimensions(
   const cx = get2d(createAnyCanvas(1, 1));
   cx.font = `700 ${ADVANCE_MEASURE_PX}px ${fontFamily}`;
   const advance = cx.measureText("X".repeat(20)).width / 20 / ADVANCE_MEASURE_PX;
-  return cellSize(fontSize, calculateCharAdvance(advance * fontSize, letterSpacing, fontSize), fontSize * lineHeight);
+  return {
+    charW: calculateCharAdvance(advance * fontSize, letterSpacing, fontSize),
+    charH: fontSize * lineHeight,
+  };
 }
 
 function drawImageCover(
@@ -230,10 +233,10 @@ export async function prepareExportContext(
   const fontSize = parseFontSize(scene.ascii.fontSize, width);
   const fontFamily = scene.ascii.fontFamily;
   const letterSpacing = scene.ascii.letterSpacing || "0px";
-  const { charW, charH } = options.charMetrics
+  const metrics = options.charMetrics
     ?? measureCharDimensions(fontSize, fontFamily, scene.ascii.lineHeight, letterSpacing);
-
-  const cols = Math.floor(width / charW);
+  const grid = fitGrid(width, height, scene.ascii.fontSize, metrics.charW, metrics.charH);
+  const { cols, charW } = grid;
 
   // The font's drawn advance can differ from the grid's: rounding at small
   // sizes, or a worker resolving a generic family to another face. Whole-row
@@ -241,13 +244,6 @@ export async function prepareExportContext(
   setCanvasTextStyle(ctx, fontSize, fontFamily, "0px");
   const drawn = calculateCharAdvance(ctx.measureText("X".repeat(20)).width / 20, letterSpacing, fontSize);
   const fontAdvanceMatchesGrid = Math.abs(drawn - charW) * cols < 0.5;
-
-  const rows = Math.floor(height / charH);
-  const padX = (width - cols * charW) / 2;
-  const padY = (height - rows * charH) / 2;
-  const grid: GridInfo = {
-    cols, rows, charW, charH, fontSize, padX, padY, glowScale: glowScaleFor(scene.ascii.fontSize, width),
-  };
 
   // One canvas-backed source for ascii sampling AND backdrop — deterministic
   // resampling regardless of whether the caller passed an element or pixels.

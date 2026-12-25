@@ -1,3 +1,5 @@
+import type { GridInfo } from "./effects/types";
+
 /** Canvas width at which effects' glow radii are drawn at their nominal px size. */
 const GLOW_REFERENCE_WIDTH = 1280;
 
@@ -11,6 +13,8 @@ const PERCENT_RANGE = [0.2, 25] as const;
 const PX_RANGE = [4, 400] as const;
 /** Smallest cell side relative to the font size. */
 const MIN_CELL = 0.2;
+/** Above what the smallest font on the size slider needs for a 4K export. */
+const MAX_CELLS = 500_000;
 
 function clamp(value: number, [min, max]: readonly [number, number]): number {
   return Math.min(max, Math.max(min, value));
@@ -30,7 +34,7 @@ export function parseFontSize(fontSize: string, canvasWidth: number): number {
 }
 
 /** Glow radii are stored in px; text that scales with the canvas needs glow that does too. */
-export function glowScaleFor(fontSize: string, canvasWidth: number): number {
+function glowScaleFor(fontSize: string, canvasWidth: number): number {
   return isRelative(fontSize) ? canvasWidth / GLOW_REFERENCE_WIDTH : 1;
 }
 
@@ -44,8 +48,27 @@ function isRelative(fontSize: string): boolean {
   return String(fontSize).endsWith("vw");
 }
 
-/** Grid cell size, kept positive whatever line height and letter spacing say. */
-export function cellSize(fontSize: number, charW: number, charH: number): { charW: number; charH: number } {
+/**
+ * Lays out the grid that fits a canvas. The cell count is capped however small
+ * the scene's font, line height, and letter spacing are: past the cap, cells
+ * grow in proportion, so a preview and its export still agree.
+ */
+export function fitGrid(width: number, height: number, sceneFontSize: string, charW: number, charH: number): GridInfo {
+  const fontSize = parseFontSize(sceneFontSize, width);
   const min = fontSize * MIN_CELL;
-  return { charW: charW >= min ? charW : min, charH: charH >= min ? charH : min };
+  let cellW = charW >= min ? charW : min;
+  let cellH = charH >= min ? charH : min;
+  const excess = (width * height) / (cellW * cellH) / MAX_CELLS;
+  if (excess > 1) {
+    cellW *= Math.sqrt(excess);
+    cellH *= Math.sqrt(excess);
+  }
+  const cols = Math.floor(width / cellW);
+  const rows = Math.floor(height / cellH);
+  return {
+    cols, rows, charW: cellW, charH: cellH, fontSize,
+    padX: (width - cols * cellW) / 2,
+    padY: (height - rows * cellH) / 2,
+    glowScale: glowScaleFor(sceneFontSize, width),
+  };
 }

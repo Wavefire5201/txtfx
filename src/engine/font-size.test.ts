@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellSize, parseFontSize } from "./font-size";
+import { fitGrid, parseFontSize } from "./font-size";
 
 describe("parseFontSize", () => {
   it("reads vw as percent of the canvas and px as is", () => {
@@ -17,14 +17,26 @@ describe("parseFontSize", () => {
   });
 });
 
-describe("cellSize", () => {
-  it("leaves normal text alone", () => {
-    expect(cellSize(10, 6.5, 7.8)).toEqual({ charW: 6.5, charH: 7.8 });
+describe("fitGrid", () => {
+  it("fits normal text and centers it", () => {
+    expect(fitGrid(100, 50, "10px", 6, 8)).toEqual({
+      cols: 16, rows: 6, charW: 6, charH: 8, fontSize: 10, padX: 2, padY: 1, glowScale: 1,
+    });
   });
 
-  it.each([[-4, 0], [0, -1], [NaN, NaN]])("never returns an empty cell (%s, %s)", (w, h) => {
-    const { charW, charH } = cellSize(10, w, h);
-    expect(charW).toBeGreaterThanOrEqual(2);
-    expect(charH).toBeGreaterThanOrEqual(2);
+  it.each([
+    ["0.01px", 0.005, 0.01], ["0.2vw", 0, 0], ["0.2vw", -40, 1e-9], ["4px", NaN, NaN],
+  ])("caps the cell count for font %s with cells %s x %s", (size, w, h) => {
+    for (const [width, height] of [[390, 300], [1920, 1080], [3840, 2160], [500, 20000]]) {
+      const { cols, rows } = fitGrid(width, height, size, w, h);
+      expect(cols * rows).toBeGreaterThan(0);
+      expect(cols * rows).toBeLessThanOrEqual(500_000);
+    }
+  });
+
+  it("gives a capped preview the same grid as its export", () => {
+    const small = fitGrid(800, 500, "0.2vw", 0, 0);
+    const large = fitGrid(3200, 2000, "0.2vw", 0, 0);
+    expect([small.cols, small.rows]).toEqual([large.cols, large.rows]);
   });
 });

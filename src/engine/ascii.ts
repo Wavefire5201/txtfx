@@ -1,5 +1,5 @@
 import type { GridInfo, ImageField } from "./effects/types";
-import { ADVANCE_MEASURE_PX, cellSize, glowScaleFor, parseFontSize } from "./font-size";
+import { ADVANCE_MEASURE_PX, fitGrid, parseFontSize } from "./font-size";
 import { createAnyCanvas, get2d, getImageSize, normalizeToCanvasSource, type ImageLike } from "./canvas-util";
 
 const DEFAULT_RAMP = " .`,:;cbaO0%#@";
@@ -84,9 +84,10 @@ export function measureGrid(container: HTMLElement, sceneFontSize: string): Grid
   const style = getComputedStyle(container);
   // Layout size, not getBoundingClientRect: the editor zooms with a CSS
   // transform, which would scale the box but not the font size.
-  const pads = (a: string, b: string) => (style.boxSizing === "border-box" ? 0 : (parseFloat(a) || 0) + (parseFloat(b) || 0));
-  const width = parseFloat(style.width) + pads(style.paddingLeft, style.paddingRight);
-  const height = parseFloat(style.height) + pads(style.paddingTop, style.paddingBottom);
+  const pads = (a: string, b: string) => (parseFloat(a) || 0) + (parseFloat(b) || 0);
+  const inner = style.boxSizing === "border-box" ? 1 : 0;
+  const width = parseFloat(style.width) - inner * pads(style.paddingLeft, style.paddingRight);
+  const height = parseFloat(style.height) - inner * pads(style.paddingTop, style.paddingBottom);
   container.style.fontSize = `${parseFontSize(sceneFontSize, width)}px`;
   const fontSize = parseFloat(style.fontSize);
 
@@ -107,11 +108,6 @@ export function measureGrid(container: HTMLElement, sceneFontSize: string): Grid
     }
   }
 
-  const padLeft = parseFloat(style.paddingLeft) || 0;
-  const padRight = parseFloat(style.paddingRight) || 0;
-  const padTop = parseFloat(style.paddingTop) || 0;
-  const padBottom = parseFloat(style.paddingBottom) || 0;
-
   // Measure actual character width by appending a span INSIDE the container
   // (inherits the exact same font context — CSS variables, inherited properties)
   const span = document.createElement("span");
@@ -125,14 +121,8 @@ export function measureGrid(container: HTMLElement, sceneFontSize: string): Grid
   const advance = parseFloat(getComputedStyle(span).width) / 20 / ADVANCE_MEASURE_PX;
   container.removeChild(span);
 
-  const { charW, charH } = cellSize(fontSize, advance * fontSize + (parseFloat(style.letterSpacing) || 0), lineHeight);
-  const innerW = width - padLeft - padRight;
-  const innerH = height - padTop - padBottom;
-  const cols = Math.floor(innerW / charW);
-  const rows = Math.floor(innerH / charH);
-  const padX = (innerW - cols * charW) / 2;
-  const padY = (innerH - rows * charH) / 2;
-  return { cols, rows, charW, charH, fontSize, padX, padY, glowScale: glowScaleFor(sceneFontSize, width) };
+  const charW = advance * fontSize + (parseFloat(style.letterSpacing) || 0);
+  return fitGrid(width, height, sceneFontSize, charW, lineHeight);
 }
 
 /**
