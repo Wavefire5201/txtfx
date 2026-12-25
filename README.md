@@ -87,6 +87,6 @@ The editor and every export work with no configuration. Only share links need a 
 
 ## Contributing
 
-Bug reports, new effects, and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). [The architecture guide](docs/ARCHITECTURE.md) explains how a frame gets made, and [the roadmap](docs/ROADMAP.md) lists what's next.
+Bug reports, new effects, and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). [The architecture guide](docs/ARCHITECTURE.md) explains how a frame gets made.
 
 [MIT](LICENSE)

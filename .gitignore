@@ -67,6 +67,7 @@ src/test/goldens/*.actual.png
 # Never track superpowers plan artifacts (local-only process docs)
 docs/superpowers/
 
-# Local scratch todo (docs/ROADMAP.md is the tracked one)
+# Local planning notes
+/docs/ROADMAP.md
 /todo.md
 /TODO.md
