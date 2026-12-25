@@ -10,6 +10,8 @@ export interface GridInfo {
   padX?: number;
   /** Vertical padding to center the grid within the container */
   padY?: number;
+  /** Multiplier for glow radii, so glow keeps its size relative to the text. Default 1. */
+  glowScale?: number;
 }
 
 export interface MaskGrid {

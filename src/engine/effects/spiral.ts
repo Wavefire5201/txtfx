@@ -23,8 +23,17 @@ export class SpiralEffect implements AsciiEffect {
   private glowRadius = 10;
   private seed = 1;
   private phase = 0;
+  // Cells inside the spiral's annulus with their static polar terms, rebuilt
+  // only when the grid, arm count, or tightness changes. Leaves one sin() per
+  // candidate cell per frame (was hypot + atan2 + sin over the whole grid).
+  private cellRow = new Int16Array(0);
+  private cellCol = new Int16Array(0);
+  private cellAngle = new Float64Array(0);
+  private cellT = new Float64Array(0);
+  private cellCount = 0;
 
   init(grid: GridInfo, params: Record<string, unknown>): void {
+    const prev = { cols: this.grid.cols, rows: this.grid.rows, arms: this.arms, tightness: this.tightness };
     this.arms = (params.arms as number) ?? 2;
     this.speed = (params.speed as number) ?? 1;
     this.tightness = (params.tightness as number) ?? 0.55;
@@ -34,29 +43,58 @@ export class SpiralEffect implements AsciiEffect {
     this.seed = readSeed(params);
     this.phase = ((this.seed % 983) / 983) * Math.PI * 2;
     this.grid = grid;
+    if (
+      prev.cols !== grid.cols || prev.rows !== grid.rows ||
+      prev.arms !== this.arms || prev.tightness !== this.tightness
+    ) {
+      this.buildCells();
+    }
   }
 
-  reset(): void {}
-
-  update(_dt: number, time: number, _mask: MaskGrid, out: CellBuffer): void {
+  private buildCells(): void {
     const { cols, rows } = this.grid;
+    const n = cols * rows;
+    if (this.cellRow.length < n) {
+      this.cellRow = new Int16Array(n);
+      this.cellCol = new Int16Array(n);
+      this.cellAngle = new Float64Array(n);
+      this.cellT = new Float64Array(n);
+    }
     const cx = cols / 2;
     const cy = rows / 2;
-    const t = time * this.speed * 2 + this.phase;
     const maxR = Math.min(cols, rows) * 0.55;
+    let count = 0;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const dx = c - cx;
         const dy = (r - cy) * 2; // aspect: cells are ~1:2
         const d = Math.hypot(dx, dy);
         if (d < 1.2 || d > maxR) continue;
-        const arm = Math.sin(Math.atan2(dy, dx) * this.arms - d * this.tightness + t);
-        if (arm < 0.7) continue;
-        const bright = (arm - 0.7) / 0.3;
-        const code = bright > 0.66 ? CODE_STAR : bright > 0.33 ? CODE_PLUS : CODE_DOT;
-        const color = pickColorPacked(this.colors, this.colorMode, r * cols + c, d / maxR);
-        out.push(r, c, code, 0.4 + bright * 0.6, color, this.glowRadius);
+        this.cellRow[count] = r;
+        this.cellCol[count] = c;
+        this.cellAngle[count] = Math.atan2(dy, dx) * this.arms - d * this.tightness;
+        this.cellT[count] = d / maxR;
+        count++;
       }
+    }
+    this.cellCount = count;
+  }
+
+  reset(): void {}
+
+  update(_dt: number, time: number, _mask: MaskGrid, out: CellBuffer): void {
+    const { cols } = this.grid;
+    const { cellRow, cellCol, cellAngle, cellT, cellCount } = this;
+    const t = time * this.speed * 2 + this.phase;
+    for (let i = 0; i < cellCount; i++) {
+      const arm = Math.sin(cellAngle[i] + t);
+      if (arm < 0.7) continue;
+      const r = cellRow[i];
+      const c = cellCol[i];
+      const bright = (arm - 0.7) / 0.3;
+      const code = bright > 0.66 ? CODE_STAR : bright > 0.33 ? CODE_PLUS : CODE_DOT;
+      const color = pickColorPacked(this.colors, this.colorMode, r * cols + c, cellT[i]);
+      out.push(r, c, code, 0.4 + bright * 0.6, color, this.glowRadius);
     }
   }
 

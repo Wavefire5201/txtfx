@@ -58,6 +58,12 @@ export interface CompositeOptions {
   textExcludesColored?: boolean;
   /** Expose zero-copy views of the composited grid (GL renderer hot path). */
   exposeBuffers?: boolean;
+  /**
+   * Materialize `glowCells` (string char + hex color per lit cell). Only the
+   * Canvas2D, export, and text paths read them; the GL path consumes `buffers`
+   * and passes false. `glowCount` is reported either way.
+   */
+  collectCells?: boolean;
 }
 
 // Reusable buffers - resized only when grid dimensions change
@@ -98,6 +104,46 @@ function colorToHex(packed: number): string {
 
 const _glowPool: GlowCell[] = [];
 let _glowCount = 0;
+
+/** Effect-local time, or null when the effect is not on screen at `time`. */
+function effectTimeAt(fx: ActiveEffect, time: number): number | null {
+  if (!fx.enabled) return null;
+  if (time < fx.timelineStart) return null;
+  if (fx.timelineEnd !== null && time > fx.timelineEnd) return null;
+  let effectTime = time - fx.timelineStart;
+  if (fx.mode === "continuous" && fx.timelineEnd !== null) {
+    const effectDuration = fx.timelineEnd - fx.timelineStart;
+    if (effectDuration > 0) effectTime = effectTime % effectDuration;
+  }
+  return effectTime;
+}
+
+/**
+ * Advances effect state without compositing. Scrubbing replays up to 60 steps
+ * to reach the target frame and only the last one is ever drawn; the effects
+ * see exactly the same update() sequence as with compositeFrame.
+ */
+export function advanceEffects(effects: ActiveEffect[], dt: number, time: number, mask: MaskGrid): void {
+  for (const fx of effects) {
+    const effectTime = effectTimeAt(fx, time);
+    if (effectTime === null) continue;
+    _scratch.clear();
+    fx.instance.update(dt, effectTime, mask, _scratch);
+  }
+}
+
+/**
+ * Replays freshly reset effects from 0 up to (not including) `time` in at most
+ * 60 fixed steps. Callers then render `time` itself with dt = 0.
+ */
+export function fastForwardEffects(effects: ActiveEffect[], time: number, mask: MaskGrid): void {
+  const step = Math.max(1 / 30, time / 60);
+  for (let t = 0; t < time; ) {
+    const dt = Math.min(step, time - t);
+    advanceEffects(effects, dt, t, mask);
+    t += dt;
+  }
+}
 
 /**
  * Composites effect cells into glow cells for rendering.
@@ -148,22 +194,12 @@ export function compositeFrame(
   const baseLines = _cachedBaseLines;
 
   for (const fx of effects) {
-    if (!fx.enabled) continue;
-
-    if (time < fx.timelineStart) continue;
-    if (fx.timelineEnd !== null && time > fx.timelineEnd) continue;
-
-    let effectTime = time - fx.timelineStart;
-    // Handle per-effect looping
-    if (fx.mode === "continuous" && fx.timelineEnd !== null) {
-      const effectDuration = fx.timelineEnd - fx.timelineStart;
-      if (effectDuration > 0) {
-        effectTime = effectTime % effectDuration;
-      }
-    }
+    const effectTime = effectTimeAt(fx, time);
+    if (effectTime === null) continue;
     _scratch.clear();
     fx.instance.update(dt, effectTime, mask, _scratch);
 
+    const region = fx.maskRegion;
     const n = _scratch.length;
     const sRows = _scratch.rows, sCols = _scratch.cols, sCodes = _scratch.codes;
     const sBright = _scratch.brightness, sColors = _scratch.colors, sGlow = _scratch.glowRadius;
@@ -172,9 +208,10 @@ export function compositeFrame(
       const col = sCols[i];
       if (row < 0 || row >= rows || col < 0 || col >= cols) continue;
 
-      const maskVal = mask.get(row, col);
-      if (fx.maskRegion === "background" && maskVal < 0.5) continue;
-      if (fx.maskRegion === "foreground" && maskVal >= 0.5) continue;
+      if (region !== "both") {
+        const maskVal = mask.get(row, col);
+        if (region === "background" ? maskVal < 0.5 : maskVal >= 0.5) continue;
+      }
 
       const idx = row * cols + col;
       const brightness = sBright[i];
@@ -227,11 +264,16 @@ export function compositeFrame(
 
   // Collect cells with color for glow rendering (pooled)
   _glowCount = 0;
-  for (let i = 0; i < cols * rows; i++) {
+  const collectCells = options.collectCells ?? true;
+  for (let i = 0; i < total; i++) {
     const packed = cellColors[i];
     if (packed !== NO_COLOR) {
       const glowCode = asciiCodes[i] > 0 ? asciiCodes[i] : cellCodes[i];
       if (glowCode !== 0) {
+        if (!collectCells) {
+          _glowCount++;
+          continue;
+        }
         let gc = _glowPool[_glowCount];
         if (!gc) {
           gc = { row: 0, col: 0, char: "", color: "", brightness: 0 };

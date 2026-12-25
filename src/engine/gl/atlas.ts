@@ -34,6 +34,12 @@ export class GlyphAtlas {
   slotCols = 0;
   slotRows = 0;
 
+  /**
+   * Bumped whenever existing slot assignments become invalid. Instance data
+   * built against an older generation samples the wrong glyphs.
+   */
+  generation = 0;
+
   private slots = new Map<number, number>();
   private nextSlot = 0;
   private scratch: AnyCanvas;
@@ -65,6 +71,7 @@ export class GlyphAtlas {
     this.texH = this.slotRows * this.cellPxH;
     this.slots.clear();
     this.nextSlot = 0;
+    this.generation++;
 
     this.scratch.width = this.cellPxW;
     this.scratch.height = this.cellPxH;
@@ -93,6 +100,7 @@ export class GlyphAtlas {
       console.warn("[txtfx gl] glyph atlas full — resetting");
       this.slots.clear();
       this.nextSlot = 0;
+      this.generation++;
     }
     slot = this.nextSlot++;
     this.slots.set(code, slot);

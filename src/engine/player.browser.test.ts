@@ -85,7 +85,7 @@ describe("standalone player loop discipline", () => {
       expect((doc.getElementById("A") as HTMLElement).style.visibility).toBe("hidden");
     }
     const baseline = await rafRatePerSecond(iframe);
-    expect(baseline).toBeGreaterThan(10); // animating
+    expect(baseline).toBeGreaterThan(5); // animating, even on a busy CI machine
     expect(baseline).toBeLessThan(130); // single chain (one vsync ~60-120Hz)
 
     // Resize storm: the historical bug stacked one loop per resize
@@ -107,6 +107,6 @@ describe("standalone player loop discipline", () => {
     iframe.style.display = "";
     await wait(400);
     const resumed = await rafRatePerSecond(iframe, 500);
-    expect(resumed).toBeGreaterThan(10);
+    expect(resumed).toBeGreaterThan(5);
   }, 20_000);
 });

@@ -1,10 +1,12 @@
 import type { SceneData } from "../scene";
 import type { Mask } from "../mask";
 import type { GridInfo, MaskGrid } from "../effects/types";
-import { imageToAscii, sampleMeanColor, asciiConfigFromScene, gridSampleRect } from "../ascii";
-import { compositeFrame, type ActiveEffect } from "../renderer";
+import { imageToAscii, sampleImageField, sampleMeanColor, asciiConfigFromScene, gridSampleRect } from "../ascii";
+import { BaseLayer, codesToLines, feedEffects, isBaseAnimated } from "../base-layer";
+import { compositeFrame, fastForwardEffects, type ActiveEffect } from "../renderer";
 import { createEffect } from "../effects";
 import { getGlowSprite } from "../glow-cache";
+import { ADVANCE_MEASURE_PX, glowScaleFor, parseFontSize } from "../font-size";
 import {
   createAnyCanvas,
   get2d,
@@ -67,12 +69,6 @@ export function parseColorCached(color: string): [number, number, number, number
   return value;
 }
 
-export function parseFontSize(fontSize: string, canvasWidth: number): number {
-  if (fontSize.endsWith("vw")) return (parseFloat(fontSize) / 100) * canvasWidth;
-  if (fontSize.endsWith("px")) return parseFloat(fontSize);
-  return parseFloat(fontSize) || 12;
-}
-
 function parseSpacing(spacing: string | undefined, fontSize: number): number {
   if (!spacing) return 0;
   const value = parseFloat(spacing);
@@ -98,10 +94,10 @@ export function measureCharDimensions(
   letterSpacing = "0px",
 ): { charW: number; charH: number } {
   const cx = get2d(createAnyCanvas(1, 1));
-  cx.font = `700 ${fontSize}px ${fontFamily}`;
-  const measured = cx.measureText("X".repeat(20));
+  cx.font = `700 ${ADVANCE_MEASURE_PX}px ${fontFamily}`;
+  const advance = cx.measureText("X".repeat(20)).width / 20 / ADVANCE_MEASURE_PX;
   return {
-    charW: calculateCharAdvance(measured.width / 20, letterSpacing, fontSize),
+    charW: calculateCharAdvance(advance * fontSize, letterSpacing, fontSize),
     charH: fontSize * lineHeight,
   };
 }
@@ -197,7 +193,8 @@ export interface ExportContext {
   baseScratchCanvas: AnyCanvas;
   grid: GridInfo;
   baseText: string;
-  baseLines: string[];
+  /** Animated base (boil/ripple); null when the base is static. */
+  baseAnimation: { layer: BaseLayer; ascii: SceneData["ascii"]; renderedVersion: number } | null;
   maskGrid: MaskGrid;
   activeEffects: ActiveEffect[];
   asciiColorRgb: number[];
@@ -239,21 +236,21 @@ export async function prepareExportContext(
   const { charW, charH } = options.charMetrics
     ?? measureCharDimensions(fontSize, fontFamily, scene.ascii.lineHeight, letterSpacing);
 
-  // When layout metrics come from another realm (worker jobs), the local
-  // font's natural advance may disagree — e.g. a generic family resolving to
-  // a different face in the worker. Whole-row fillText would then drift off
-  // the grid; per-cell drawing keeps every glyph in its cell.
-  let fontAdvanceMatchesGrid = true;
-  if (options.charMetrics) {
-    const local = measureCharDimensions(fontSize, fontFamily, scene.ascii.lineHeight, letterSpacing);
-    fontAdvanceMatchesGrid = Math.abs(local.charW - charW) < 0.01;
-  }
-
   const cols = Math.floor(width / charW);
+
+  // The font's drawn advance can differ from the grid's: rounding at small
+  // sizes, or a worker resolving a generic family to another face. Whole-row
+  // fillText would then drift off the grid, so draw cell by cell instead.
+  setCanvasTextStyle(ctx, fontSize, fontFamily, "0px");
+  const drawn = calculateCharAdvance(ctx.measureText("X".repeat(20)).width / 20, letterSpacing, fontSize);
+  const fontAdvanceMatchesGrid = Math.abs(drawn - charW) * cols < 0.5;
+
   const rows = Math.floor(height / charH);
   const padX = (width - cols * charW) / 2;
   const padY = (height - rows * charH) / 2;
-  const grid: GridInfo = { cols, rows, charW, charH, fontSize, padX, padY };
+  const grid: GridInfo = {
+    cols, rows, charW, charH, fontSize, padX, padY, glowScale: glowScaleFor(scene.ascii.fontSize, width),
+  };
 
   // One canvas-backed source for ascii sampling AND backdrop — deterministic
   // resampling regardless of whether the caller passed an element or pixels.
@@ -277,6 +274,9 @@ export async function prepareExportContext(
     }
   }
 
+  // Boil and image-following effects read the picture itself, like the editor
+  const field = sampleImageField(source, grid, asciiConfigFromScene(scene.ascii));
+
   const activeEffects: ActiveEffect[] = [];
   for (let i = 0; i < scene.effects.length; i++) {
     const cfg = scene.effects[i];
@@ -284,9 +284,6 @@ export async function prepareExportContext(
     try {
       const instance = createEffect(cfg.type);
       instance.init(grid, withSeed(cfg.params || {}, scene.seed, i));
-      if ("setBaseText" in instance && typeof (instance as Record<string, unknown>).setBaseText === "function") {
-        (instance as unknown as { setBaseText: (t: string) => void }).setBaseText(baseText);
-      }
       activeEffects.push({
         instance,
         maskRegion: cfg.maskRegion || "both",
@@ -298,24 +295,31 @@ export async function prepareExportContext(
       });
     } catch { /* skip unknown effects */ }
   }
+  feedEffects(activeEffects, baseText, field);
 
   const asciiParsed = parseColor(scene.ascii.color) ?? [220, 230, 255, 0.38];
   const asciiColorRgb = asciiParsed.slice(0, 3);
   const asciiOpacity = asciiParsed[3] * (scene.ascii.opacity ?? 1);
   drawBackdrop(backdropCtx, source, width, height, scene.image.opacity ?? 0.86);
 
-  const baseLines = baseText.split("\n");
   const baseLayerCanvas = createAnyCanvas(width, height);
   const baseScratchCanvas = createAnyCanvas(width, height);
-  renderBaseLayer(
-    baseLayerCanvas, grid, baseLines, asciiColorRgb, asciiOpacity,
-    fontSize, fontFamily, letterSpacing,
-    /* forcePerCell */ !fontAdvanceMatchesGrid,
-  );
+  let baseAnimation: ExportContext["baseAnimation"] = null;
+  if (isBaseAnimated(scene.ascii)) {
+    const layer = new BaseLayer();
+    layer.set(baseText, field, grid);
+    baseAnimation = { layer, ascii: scene.ascii, renderedVersion: -1 }; // drawn per frame
+  } else {
+    renderBaseLayer(
+      baseLayerCanvas, grid, baseText.split("\n"), asciiColorRgb, asciiOpacity,
+      fontSize, fontFamily, letterSpacing,
+      /* forcePerCell */ !fontAdvanceMatchesGrid,
+    );
+  }
 
   return {
     canvas, ctx, backdropCanvas, baseLayerCanvas, baseScratchCanvas,
-    grid, baseText, baseLines,
+    grid, baseText, baseAnimation,
     maskGrid, activeEffects, asciiColorRgb, asciiOpacity,
     asciiBlendMode: scene.ascii.blendMode || "screen",
     fontSize, fontFamily, letterSpacing, image, width, height,
@@ -339,6 +343,7 @@ function renderBaseLayer(
   fontFamily: string,
   letterSpacing: string,
   forcePerCell = false,
+  shadow = true,
 ): void {
   const ctx = get2d(canvas);
   const { rows, charW, charH, padX, padY } = grid;
@@ -346,7 +351,7 @@ function renderBaseLayer(
   setCanvasTextStyle(ctx, fontSize, fontFamily, letterSpacing);
   ctx.fillStyle = `rgba(${asciiColorRgb[0]},${asciiColorRgb[1]},${asciiColorRgb[2]},${asciiOpacity})`;
   ctx.shadowColor = "rgba(255,255,255,0.04)";
-  ctx.shadowBlur = 8;
+  ctx.shadowBlur = shadow ? 8 : 0;
   const forceCellText = forcePerCell || parseSpacing(letterSpacing, fontSize) !== 0;
   for (let row = 0; row < rows; row++) {
     const line = baseLines[row];
@@ -410,17 +415,34 @@ export interface RenderFrameOptions {
   transparent?: boolean;
 }
 
+/** Redraws the base layer when boil/ripple has moved it since the last frame. */
+function updateAnimatedBase(ec: ExportContext, time: number): void {
+  if (!ec.baseAnimation) return;
+  const { layer, ascii, renderedVersion } = ec.baseAnimation;
+  const codes = layer.codesAt(ascii, time);
+  if (layer.version === renderedVersion) return;
+  ec.baseAnimation.renderedVersion = layer.version;
+  // The 4%-alpha halo is invisible on moving glyphs, and blurring every glyph
+  // on every frame would dominate the export time.
+  renderBaseLayer(
+    ec.baseLayerCanvas, ec.grid, codesToLines(codes, ec.grid.cols, ec.grid.rows),
+    ec.asciiColorRgb, ec.asciiOpacity, ec.fontSize, ec.fontFamily, ec.letterSpacing,
+    /* forcePerCell */ true, /* shadow */ false,
+  );
+}
+
 export function renderFrame(ec: ExportContext, dt: number, time: number, options: RenderFrameOptions = {}): void {
   const { ctx, backdropCanvas, baseLayerCanvas, baseScratchCanvas, width, height, grid, asciiBlendMode, fontSize, fontFamily, letterSpacing, activeEffects, maskGrid, baseText } = ec;
   const { charW, charH, padX, padY } = grid;
 
+  updateAnimatedBase(ec, time);
   ctx.clearRect(0, 0, width, height);
   if (!options.transparent) {
     ctx.drawImage(backdropCanvas, 0, 0);
   }
 
   // Composite before drawing base text so applyToAscii cells can punch holes.
-  const { glowCells, glowCount } = compositeFrame(activeEffects, dt, time, maskGrid, grid, baseText);
+  const { glowCells, glowCount } = compositeFrame(activeEffects, dt, time, maskGrid, grid, baseText, { buildText: false });
   const holes = collectAsciiOverlayHoles(glowCells, glowCount, grid.cols);
 
   // 1. ASCII text — pre-rendered layer; erase hole cells on frames that have them.
@@ -454,7 +476,7 @@ export function renderFrame(ec: ExportContext, dt: number, time: number, options
       const rgb = parseColorCached(cell.color);
       if (!rgb) continue;
       const brightness = cell.brightness ?? 0.5;
-      const glowRadius = cell.glowRadius ?? (4 + 14 * brightness);
+      const glowRadius = (cell.glowRadius ?? (4 + 14 * brightness)) * (grid.glowScale ?? 1);
       if (glowRadius <= 0) continue;
       const x = padX! + cell.col * charW + charW * 0.5;
       const y = padY! + cell.row * charH + charH * 0.5;
@@ -513,7 +535,10 @@ export async function exportStillImage(
   const ec = await prepareExportContext(scene, image, mask, width, height, options.prepareOptions);
   throwIfAborted(signal);
 
-  renderFrame(ec, 0, options.time ?? 0, { transparent: options.transparent });
+  // Particle effects are empty at t=0: play up to the requested moment first
+  const time = options.time ?? 0;
+  fastForwardEffects(ec.activeEffects, time, ec.maskGrid);
+  renderFrame(ec, 0, time, { transparent: options.transparent });
 
   const blob = await canvasToBlob(ec.canvas, options.type ?? "image/png", options.quality);
   throwIfAborted(signal);

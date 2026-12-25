@@ -19,6 +19,8 @@ export interface EffectCanvasLayout {
   charH: number;
   /** Canvas font string, e.g. `700 12px monospace`. */
   font: string;
+  /** See GridInfo.glowScale. */
+  glowScale?: number;
 }
 
 function parseHexChannel(color: string, start: number): number {
@@ -35,14 +37,14 @@ export function drawEffectCells(
   count: number,
   layout: EffectCanvasLayout,
 ): void {
-  const { padLeft, padTop, charW, charH, font } = layout;
+  const { padLeft, padTop, charW, charH, font, glowScale = 1 } = layout;
 
   // Pass 1: glow sprites (cached radial gradients)
   let prevHex = "";
   let cR = 0, cG = 0, cB = 0;
   for (let i = 0; i < count; i++) {
     const cell = glowCells[i];
-    const radius = cell.glowRadius ?? 18;
+    const radius = (cell.glowRadius ?? (4 + 14 * cell.brightness)) * glowScale;
     if (radius <= 0) continue;
     if (cell.color !== prevHex) {
       prevHex = cell.color;

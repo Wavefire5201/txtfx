@@ -4,7 +4,8 @@ import { compositeFrame } from "../renderer";
 import { normalizeToCanvasSource } from "../canvas-util";
 import { sampleMeanColor } from "../ascii";
 import { packRGB } from "../cell-buffer";
-import { GlSceneRenderer, textToCodes } from "./renderer";
+import { textToCodes } from "../base-layer";
+import { GlSceneRenderer } from "./renderer";
 import { fixtureScenes, loadTestImage } from "@/test/fixtures";
 import { expectGolden } from "@/test/pixel";
 

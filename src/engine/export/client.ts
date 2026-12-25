@@ -15,7 +15,6 @@ import {
   exportWebM,
   exportStillImage,
   measureCharDimensions,
-  parseFontSize,
   type VideoExportOptions,
   type StillExportOptions,
 } from "./video";
@@ -29,6 +28,7 @@ import type {
   WorkerImagePayload,
   WorkerMaskPayload,
 } from "./worker-protocol";
+import { parseFontSize } from "../font-size";
 
 /** Internal sentinel: the worker path can't run this job — use the main thread. */
 class WorkerUnavailableError extends Error {}

@@ -11,7 +11,7 @@ import { compositeFrame, collectHoles, holesChanged, punchHoles, type ActiveEffe
 import { drawEffectCells, type EffectCanvasLayout } from "@/engine/effect-canvas";
 import type { GridInfo, MaskGrid, ImageField } from "@/engine/effects/types";
 import { withSeed } from "@/engine/prng";
-import { textToCodes } from "@/engine/gl/renderer";
+import { textToCodes } from "@/engine/base-layer";
 import { rippleCodes } from "@/engine/warp";
 import type { GlSceneRenderer } from "@/engine/gl/renderer";
 import { packRGB } from "@/engine/cell-buffer";
@@ -271,7 +271,7 @@ export function Canvas() {
     // Reset padding before measuring so previous centering padding doesn't shrink the grid
     pre.style.padding = "0";
 
-    const g = measureGrid(pre);
+    const g = measureGrid(pre, useEditorStore.getState().scene.ascii.fontSize);
     setGrid(g);
 
     // Center the grid within the container by applying remainder padding
@@ -394,7 +394,7 @@ export function Canvas() {
             if (img && pre) {
               // Reset centering padding before measuring
               pre.style.padding = "0";
-              const g = measureGrid(pre);
+              const g = measureGrid(pre, useEditorStore.getState().scene.ascii.fontSize);
               setGrid(g);
               // Re-apply centering padding
               pre.style.padding = `${g.padY}px ${g.padX}px`;
@@ -448,7 +448,7 @@ export function Canvas() {
       if (grid.cols > 0 && asciiRef.current) {
         const family = getComputedStyle(asciiRef.current).fontFamily || "monospace";
         renderer.setFont({ fontSize: grid.fontSize, fontFamily: family, charW: grid.charW, charH: grid.charH, dpr: window.devicePixelRatio || 1 });
-        baseCodesRef.current = mod.textToCodes(asciiTextRef.current, grid.cols, grid.rows);
+        baseCodesRef.current = textToCodes(asciiTextRef.current, grid.cols, grid.rows);
       }
       if (imgRef.current) renderer.setBackdrop(showImage ? imgRef.current : null);
     });

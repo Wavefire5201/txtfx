@@ -24,6 +24,17 @@ export class PlasmaEffect implements AsciiEffect {
   private glowRadius = 6;
   private seed = 1;
   private phase = 0;
+  // Per-frame wave tables. Three of the four waves depend on a single index
+  // (column, row, diagonal); the radial one is symmetric about the center, so
+  // one quadrant covers the grid. Values are bit-identical to evaluating every
+  // wave per cell, at roughly a quarter of the sin() calls.
+  private colWave = new Float64Array(0);
+  private rowWave = new Float64Array(0);
+  private diagWave = new Float64Array(0);
+  private radialWave = new Float64Array(0);
+  /** Scaled distance from the center for one quadrant (static per grid/scale). */
+  private radialDist = new Float64Array(0);
+  private quadCols = 0;
 
   init(grid: GridInfo, params: Record<string, unknown>): void {
     this.scale = (params.scale as number) ?? 0.25;
@@ -35,6 +46,29 @@ export class PlasmaEffect implements AsciiEffect {
     this.seed = readSeed(params);
     this.phase = ((this.seed % 997) / 997) * Math.PI * 2;
     this.grid = grid;
+    this.buildTables();
+  }
+
+  private buildTables(): void {
+    const { cols, rows } = this.grid;
+    const quadCols = (cols >> 1) + 1;
+    const quadRows = (rows >> 1) + 1;
+    if (this.colWave.length !== cols) this.colWave = new Float64Array(cols);
+    if (this.rowWave.length !== rows) this.rowWave = new Float64Array(rows);
+    if (this.diagWave.length !== cols + rows) this.diagWave = new Float64Array(cols + rows);
+    if (this.radialDist.length !== quadCols * quadRows) {
+      this.radialDist = new Float64Array(quadCols * quadRows);
+      this.radialWave = new Float64Array(quadCols * quadRows);
+    }
+    this.quadCols = quadCols;
+    // Index i covers |c - cols/2|: whole steps for even sizes, half steps for odd.
+    const oddC = (cols & 1) / 2;
+    const oddR = (rows & 1) / 2;
+    for (let j = 0; j < quadRows; j++) {
+      for (let i = 0; i < quadCols; i++) {
+        this.radialDist[j * quadCols + i] = Math.hypot(i + oddC, (j + oddR) * 0.9) * this.scale;
+      }
+    }
   }
 
   // Pure function of time: nothing to rebuild.
@@ -44,15 +78,20 @@ export class PlasmaEffect implements AsciiEffect {
     const { cols, rows } = this.grid;
     const t = time * this.speed + this.phase;
     const s = this.scale;
-    const cx = cols / 2;
-    const cy = rows / 2;
+    const { colWave, rowWave, diagWave, radialWave, radialDist, quadCols } = this;
+    for (let c = 0; c < cols; c++) colWave[c] = Math.sin(c * s + t);
+    for (let r = 0; r < rows; r++) rowWave[r] = Math.sin(r * s * 1.7 - t * 0.8);
+    for (let d = 0; d < cols + rows; d++) diagWave[d] = Math.sin(d * s * 0.6 + t * 0.5);
+    for (let i = 0; i < radialDist.length; i++) radialWave[i] = Math.sin(radialDist[i] - t);
+
     for (let r = 0; r < rows; r++) {
+      const quadRow = (Math.abs(2 * r - rows) >> 1) * quadCols;
       for (let c = 0; c < cols; c++) {
         const raw =
-          Math.sin(c * s + t) +
-          Math.sin(r * s * 1.7 - t * 0.8) +
-          Math.sin((c + r) * s * 0.6 + t * 0.5) +
-          Math.sin(Math.hypot(c - cx, (r - cy) * 0.9) * s - t);
+          colWave[c] +
+          rowWave[r] +
+          diagWave[c + r] +
+          radialWave[quadRow + (Math.abs(2 * c - cols) >> 1)];
         const v = 0.5 + raw / 8; // 0..1
         if (v < this.coverage) continue;
         const norm = (v - this.coverage) / (1 - this.coverage);
