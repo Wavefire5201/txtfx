@@ -37,7 +37,7 @@
     "@types/mdx": "^2.0.14",
     "@vercel/analytics": "^2.0.1",
     "drizzle-orm": "^0.45.4",
-    "fumadocs-core": "^16.7.14",
+    "fumadocs-core": "^17.0.4",
     "fumadocs-mdx": "^14.2.13",
     "fumadocs-ui": "^16.7.14",
     "gifenc": "^1.0.3",
