@@ -362,6 +362,8 @@ export function PropertiesPanel() {
   const collapsed = useEditorStore((s) => s.rightPanelCollapsed) && !compact;
   const toggleCollapsed = useEditorStore((s) => s.toggleRightPanel);
 
+  // Each tab gets the panel's full height; the compact layout has its own tabs
+  const [tab, setTab] = useState<"effects" | "style">("effects");
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -391,19 +393,27 @@ export function PropertiesPanel() {
 
   return (
     <div className="panel properties-panel" role="complementary" aria-label="Effect properties">
-      <div className="panel-section panel-section--style">
-        <div className="panel-label">
-          <span>ASCII Settings</span>
-            <button
-              className="panel-collapse-btn"
-              onClick={toggleCollapsed}
-              title="Collapse panel"
-              aria-label="Collapse properties panel"
-              aria-expanded="true"
-            >
-              <CaretRightIcon size={12} />
-            </button>
+      {!compact && (
+        <div className="panel-tabs" role="group" aria-label="Properties">
+          <button className="panel-tab" aria-pressed={tab === "effects"} onClick={() => setTab("effects")}>
+            Effects
+            {scene.effects.length > 0 && <span className="panel-tab-count">{scene.effects.length}</span>}
+          </button>
+          <button className="panel-tab" aria-pressed={tab === "style"} onClick={() => setTab("style")}>
+            Style
+          </button>
+          <button
+            className="panel-collapse-btn"
+            onClick={toggleCollapsed}
+            title="Collapse panel"
+            aria-label="Collapse properties panel"
+            aria-expanded="true"
+          >
+            <CaretRightIcon size={12} />
+          </button>
         </div>
+      )}
+      <div className="panel-section panel-section--style" hidden={!compact && tab !== "style"}>
         <div className="prop-row">
           <span className="prop-label">Opacity</span>
           <span className="prop-value-group">
@@ -677,8 +687,48 @@ export function PropertiesPanel() {
             </>
           );
         })()}
+      </div>
 
-        <div className="prop-row" style={{ marginTop: 8 }}>
+      <div className="panel-section panel-section--effects" hidden={!compact && tab !== "effects"}>
+        <div className="add-effect-wrap">
+          <div className="add-effect-row">
+            <button
+              className="add-effect-btn"
+              onClick={() => setAddMenuOpen(!addMenuOpen)}
+            >
+              <PlusIcon size={16} weight="bold" />
+              <span>Add Effect</span>
+            </button>
+            {scene.effects.length > 0 && (
+              <button
+                className="clear-effects-btn"
+                onClick={() => setClearOpen(true)}
+                title="Clear all effects"
+              >
+                <TrashIcon size={14} />
+              </button>
+            )}
+          </div>
+
+          {addMenuOpen && (
+            <div className="add-effect-menu">
+              {ALL_EFFECT_TYPES.map((type) => (
+                <button
+                  key={type}
+                  className="add-effect-option"
+                  onClick={() => {
+                    addEffect(type);
+                    setAddMenuOpen(false);
+                  }}
+                >
+                  <span className="add-effect-option-icon">{EFFECT_ICONS[type]}</span>
+                  <span>{EFFECT_LABELS[type].label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="prop-row">
           <span className="prop-label">Seed</span>
           <span className="prop-value-group">
             <input
@@ -702,10 +752,6 @@ export function PropertiesPanel() {
             </button>
           </span>
         </div>
-      </div>
-
-      <div className="panel-section panel-section--effects">
-        <div className="panel-label">Effects</div>
         <div className="effects-list">
           {scene.effects.map((fx, idx) => {
             const meta = EFFECT_LABELS[fx.type];
@@ -877,52 +923,13 @@ export function PropertiesPanel() {
             );
           })}
         </div>
-
-        <div className="add-effect-wrap">
-          <div className="add-effect-row">
-            <button
-              className="add-effect-btn"
-              onClick={() => setAddMenuOpen(!addMenuOpen)}
-            >
-              <PlusIcon size={16} weight="bold" />
-              <span>Add Effect</span>
-            </button>
-            {scene.effects.length > 0 && (
-              <button
-                className="clear-effects-btn"
-                onClick={() => setClearOpen(true)}
-                title="Clear all effects"
-              >
-                <TrashIcon size={14} />
-              </button>
-            )}
-          </div>
-
-          {addMenuOpen && (
-            <div className="add-effect-menu">
-              {ALL_EFFECT_TYPES.map((type) => (
-                <button
-                  key={type}
-                  className="add-effect-option"
-                  onClick={() => {
-                    addEffect(type);
-                    setAddMenuOpen(false);
-                  }}
-                >
-                  <span className="add-effect-option-icon">{EFFECT_ICONS[type]}</span>
-                  <span>{EFFECT_LABELS[type].label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
 
       <ConfirmDialog
         open={clearOpen}
         onOpenChange={setClearOpen}
         title="Clear all effects"
-        description="This will remove all effects from the scene. This action cannot be undone."
+        description="This removes every effect from the scene. You can undo it."
         confirmLabel="Clear All"
         onConfirm={() => {
           useEditorStore.getState().clearEffects();

@@ -31,6 +31,14 @@ describe("undo history", () => {
     expect(store().scene.effects).toHaveLength(1);
   });
 
+  it("can undo clearing all effects", () => {
+    store().addEffect("rain");
+    vi.advanceTimersByTime(1000);
+    store().clearEffects();
+    store().undo();
+    expect(store().scene.effects).toHaveLength(1);
+  });
+
   it("undoes a slider drag as one step", () => {
     store().updateAscii({ opacity: 0.5 });
     vi.advanceTimersByTime(1000);

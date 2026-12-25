@@ -38,6 +38,7 @@
   .editor[data-panel="style"] .panel-section--effects,
   .editor[data-panel="effects"] .panel-section--style { display: none; }
   .panel, .timeline-tracks { overscroll-behavior: contain; }
+  .properties-panel { overflow-y: auto; }
   .panel-collapse-btn,
   .panel-section--shortcuts { display: none; }
 
@@ -123,11 +124,9 @@
   .effect-order-btn { width: 40px; height: 32px; }
   .prop-label, .effect-card-title, .add-effect-btn { font-size: 12px; }
 
-  /* The panel is short, so adding an effect sits above the list and its menu
-     takes part in the page flow instead of floating out of view */
-  .panel-section--effects { display: flex; min-height: 0; }
+  /* The panel is short, so the list scrolls with it and the add menu takes
+     part in the page flow instead of floating out of view */
   .effects-list { flex: none; overflow: visible; }
-  .add-effect-wrap { order: -1; padding-bottom: 8px; }
   .add-effect-menu {
     position: static;
     display: grid;
