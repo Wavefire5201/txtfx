@@ -30,7 +30,7 @@ Package manager is **bun**, never npm.
 - Golden PNGs are in `src/test/goldens/`. A failure writes `<name>.actual.png` beside the original. For an intentional change, regenerate with `UPDATE_GOLDENS=1 bun run test:browser` and look at the diff before committing. They depend on the machine's font rendering, so CI skips the comparison (`__SKIP_GOLDENS__` in `src/test/pixel.ts`).
 - `makeScene()` fixtures set `boil: 0`, because the default boil animates the base text and would make goldens depend on time.
 - `src/engine/parity.browser.test.ts` checks that the player and exports honor the same settings as the editor. Add a case when you add a scene setting.
-- `player.browser.test.ts` measures real frame rates. If it fails while the machine is busy, rerun it alone before investigating.
+- CI renders with software GL on slow machines. Compare pixels with a small tolerance and count frames instead of measuring rates per second.
 
 ## Engine rules
 

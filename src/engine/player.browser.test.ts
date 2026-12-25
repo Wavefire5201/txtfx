@@ -57,11 +57,16 @@ interface PlayerWindow extends Window {
   __rafCount(): number;
 }
 
-async function rafRatePerSecond(frame: HTMLIFrameElement, sampleMs = 700): Promise<number> {
+/**
+ * Player rAF callbacks per frame the browser actually drew: 1 for a single
+ * loop, 0 when stopped, N when N loops are stacked. Unlike a rate per second,
+ * this doesn't depend on how fast or busy the machine is.
+ */
+async function callbacksPerFrame(frame: HTMLIFrameElement, frames = 30): Promise<number> {
   const win = frame.contentWindow as PlayerWindow;
   const before = win.__rafCount();
-  await wait(sampleMs);
-  return ((win.__rafCount() - before) * 1000) / sampleMs;
+  for (let i = 0; i < frames; i++) await new Promise((r) => requestAnimationFrame(r));
+  return (win.__rafCount() - before) / frames;
 }
 
 describe("standalone player loop discipline", () => {
@@ -84,9 +89,9 @@ describe("standalone player loop discipline", () => {
     if (glc && glc.width > 0) {
       expect((doc.getElementById("A") as HTMLElement).style.visibility).toBe("hidden");
     }
-    const baseline = await rafRatePerSecond(iframe);
-    expect(baseline).toBeGreaterThan(5); // animating, even on a busy CI machine
-    expect(baseline).toBeLessThan(130); // single chain (one vsync ~60-120Hz)
+    const baseline = await callbacksPerFrame(iframe);
+    expect(baseline).toBeGreaterThan(0.5); // animating
+    expect(baseline).toBeLessThan(1.5); // single chain
 
     // Resize storm: the historical bug stacked one loop per resize
     for (let i = 0; i < 5; i++) {
@@ -94,19 +99,18 @@ describe("standalone player loop discipline", () => {
       await wait(30);
     }
     await wait(900); // debounce (150ms) + rebuild + settle
-    const afterResize = await rafRatePerSecond(iframe);
-    expect(afterResize).toBeLessThan(baseline * 1.8); // stacking would be ~6x
+    const afterResize = await callbacksPerFrame(iframe);
+    expect(afterResize).toBeGreaterThan(0.5);
+    expect(afterResize).toBeLessThan(1.5); // stacking would be 2 or more
 
     // Off-screen: IntersectionObserver gate must stop scheduling
     iframe.style.display = "none";
     await wait(400); // IO callback + gate
-    const hidden = await rafRatePerSecond(iframe, 500);
-    expect(hidden).toBeLessThan(5);
+    expect(await callbacksPerFrame(iframe)).toBeLessThan(0.2);
 
     // Back on screen: resumes
     iframe.style.display = "";
     await wait(400);
-    const resumed = await rafRatePerSecond(iframe, 500);
-    expect(resumed).toBeGreaterThan(5);
+    expect(await callbacksPerFrame(iframe)).toBeGreaterThan(0.5);
   }, 20_000);
 });

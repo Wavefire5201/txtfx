@@ -159,15 +159,21 @@ describe("base glyph reuse", () => {
   it("draws correct glyphs on the very frame the atlas fills up", () => {
     const { renderer, pixels } = makeRenderer();
     const reference = makeRenderer();
-    // Fill the atlas to its last slot with other glyphs, a gridful at a time
+    // "abc" hold the first slots and other glyphs nearly all the rest, so the
+    // frame below overflows partway and restarts the atlas on top of "abc"
     const atlas = (renderer as unknown as { atlas: GlyphAtlas }).atlas;
-    for (let i = 0; i < atlas.capacity - 5; i++) atlas.slotOf(0x4e00 + i);
+    atlas.warm("abc");
+    for (let i = 0; i < atlas.capacity - 8; i++) atlas.slotOf(0x4e00 + i);
     const baseCodes = textToCodes("abcdefghijklmnopqrst", grid.cols, grid.rows);
     const frame = { grid, baseCodes, composite: emptyComposite() };
     const generation = atlas.generation;
     const actual = pixels(frame);
     expect(atlas.generation).toBeGreaterThan(generation);
-    expect(actual).toEqual(reference.pixels(frame));
+    // The same glyph in another atlas slot may round an edge pixel differently
+    // on software GL; a wrong glyph is off by 255.
+    const expected = reference.pixels(frame);
+    const worst = actual.reduce((max, v, i) => Math.max(max, Math.abs(v - expected[i])), 0);
+    expect(worst).toBeLessThanOrEqual(32);
     renderer.dispose();
     reference.renderer.dispose();
   });
