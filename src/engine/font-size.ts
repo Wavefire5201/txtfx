@@ -3,7 +3,10 @@ import type { GridInfo } from "./effects/types";
 /** Canvas width at which effects' glow radii are drawn at their nominal px size. */
 const GLOW_REFERENCE_WIDTH = 1280;
 
-const DEFAULT_PERCENT = 0.85;
+/** Text size of new scenes. */
+export const DEFAULT_FONT_SIZE = "1.3vw";
+/** What scenes saved without a usable font size have always been drawn with. */
+export const FALLBACK_FONT_SIZE = "0.85vw";
 
 /**
  * Bounds on text size. Scenes come from strangers' links, and a near-zero font
@@ -28,7 +31,7 @@ function clamp(value: number, [min, max]: readonly [number, number]): number {
 export function parseFontSize(fontSize: string, canvasWidth: number): number {
   const value = parseFloat(fontSize);
   if (!Number.isFinite(value) || isRelative(fontSize)) {
-    return (clamp(Number.isFinite(value) ? value : DEFAULT_PERCENT, PERCENT_RANGE) / 100) * canvasWidth;
+    return (clamp(Number.isFinite(value) ? value : parseFloat(FALLBACK_FONT_SIZE), PERCENT_RANGE) / 100) * canvasWidth;
   }
   return clamp(value, PX_RANGE);
 }

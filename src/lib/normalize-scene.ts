@@ -1,5 +1,6 @@
 import { EFFECT_LABELS } from "@/engine/effects";
 import type { EffectType } from "@/engine/effects/types";
+import { FALLBACK_FONT_SIZE } from "@/engine/font-size";
 import { createDefaultScene, type EffectConfig, type SceneData } from "@/engine/scene";
 
 /** Input of unknown quality: scene files, share links, old autosaves. */
@@ -52,8 +53,8 @@ function normalizeAscii(raw: unknown, defaults: SceneData["ascii"]): SceneData["
  * migrates legacy fields, drops effects this version doesn't know (they would
  * throw on every load), and guarantees unique effect ids.
  *
- * Optional conversion settings stay absent when absent: their defaults for old
- * scenes differ from what a brand-new scene starts with.
+ * Optional conversion settings stay absent when absent, and a missing font size
+ * gets the old default: old scenes must not pick up what new ones start with.
  */
 export function normalizeScene(raw: RawScene): SceneData {
   const defaults = createDefaultScene();
@@ -85,7 +86,7 @@ export function normalizeScene(raw: RawScene): SceneData {
     ...raw,
     version: raw.version ?? defaults.version,
     image: { ...defaults.image, ...raw.image },
-    ascii: normalizeAscii(raw.ascii, defaults.ascii),
+    ascii: normalizeAscii(raw.ascii, { ...defaults.ascii, fontSize: FALLBACK_FONT_SIZE }),
     mask: { ...defaults.mask, ...raw.mask },
     effects,
     playback: {

@@ -1,4 +1,5 @@
 import type { EffectType, MaskRegion } from "./effects/types";
+import { DEFAULT_FONT_SIZE } from "./font-size";
 
 export interface SceneData {
   version: number;
@@ -85,7 +86,7 @@ export function createDefaultScene(): SceneData {
     image: { data: "", width: 0, height: 0, opacity: 0.86 },
     ascii: {
       ramp: " .`,:;cbaO0%#@",
-      fontSize: "0.85vw",
+      fontSize: DEFAULT_FONT_SIZE,
       fontFamily: "'JetBrains Mono', SFMono-Regular, Consolas, monospace",
       lineHeight: 0.78,
       letterSpacing: "0.06em",

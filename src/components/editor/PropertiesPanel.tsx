@@ -7,6 +7,7 @@ import { useEditorStore } from "@/lib/store";
 import { useCompactLayout } from "@/lib/use-compact-layout";
 import { createEffect, EFFECT_LABELS, type EffectType } from "@/engine/effects";
 import { RAMP_PRESETS } from "@/engine/ascii";
+import { DEFAULT_FONT_SIZE, FALLBACK_FONT_SIZE } from "@/engine/font-size";
 import type { ControlDescriptor } from "@/engine/effects/types";
 import { toast } from "./Toast";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -631,7 +632,7 @@ export function PropertiesPanel() {
         </div>
 
         {(() => {
-          const fsVal = parseFloat(scene.ascii.fontSize) || 0.85;
+          const fsVal = parseFloat(scene.ascii.fontSize) || parseFloat(FALLBACK_FONT_SIZE);
           const fsUnit = scene.ascii.fontSize.replace(/[\d.]/g, "") || "vw";
           const sliderRange = fsUnit === "px"
             ? { min: 6, max: 32, step: 1 }
@@ -641,11 +642,11 @@ export function PropertiesPanel() {
               <div className="prop-row" style={{ marginTop: 8 }}>
                 <span className="prop-label">Font size</span>
                 <span className="prop-value-group">
-                  {scene.ascii.fontSize !== "0.85vw" && (
+                  {scene.ascii.fontSize !== DEFAULT_FONT_SIZE && (
                     <button
                       className="prop-reset-btn"
                       title="Reset to default"
-                      onClick={() => updateAscii({ fontSize: "0.85vw" })}
+                      onClick={() => updateAscii({ fontSize: DEFAULT_FONT_SIZE })}
                     >
                       <ArrowCounterClockwiseIcon size={11} />
                     </button>
@@ -663,7 +664,7 @@ export function PropertiesPanel() {
                   />
                   <Select
                     value={fsUnit}
-                    onChange={(u) => updateAscii({ fontSize: `${u === "px" ? 12 : 0.85}${u}` })}
+                    onChange={(u) => updateAscii({ fontSize: u === "px" ? "12px" : DEFAULT_FONT_SIZE })}
                     options={[
                       { label: "%", value: "vw" },
                       { label: "px", value: "px" },

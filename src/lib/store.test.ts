@@ -123,11 +123,12 @@ describe("loading scenes", () => {
   });
 
   it("does not switch on new-scene defaults for old scenes", () => {
-    const { boil, dither, ...oldAscii } = createDefaultScene().ascii;
-    expect([boil, dither]).toEqual([0.15, 0.2]);
-    const scene = normalizeScene({ version: 1, ascii: oldAscii });
+    const { boil, dither, fontSize, ...oldAscii } = createDefaultScene().ascii;
+    expect([boil, dither, fontSize]).toEqual([0.15, 0.2, "1.3vw"]);
+    const scene = normalizeScene({ version: 1, ascii: oldAscii } as never);
     expect(scene.ascii.boil).toBeUndefined();
     expect(scene.ascii.dither).toBeUndefined();
+    expect(scene.ascii.fontSize).toBe("0.85vw");
   });
 
   it("replaces ascii values of the wrong type", () => {
@@ -136,7 +137,7 @@ describe("loading scenes", () => {
       ascii: { fontSize: 5, ramp: null, lineHeight: "x", opacity: NaN, gamma: "2", boil: Infinity, edges: 1, color: "#fff" },
     } as never);
     expect(ascii).toMatchObject({
-      fontSize: defaults.fontSize, ramp: defaults.ramp, lineHeight: defaults.lineHeight, opacity: defaults.opacity, color: "#fff",
+      fontSize: "0.85vw", ramp: defaults.ramp, lineHeight: defaults.lineHeight, opacity: defaults.opacity, color: "#fff",
     });
     expect(ascii).not.toHaveProperty("gamma");
     expect(ascii).not.toHaveProperty("boil");
