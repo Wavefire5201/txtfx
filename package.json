@@ -2,6 +2,7 @@
   "name": "txtfx",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "bun@1.3.11",
   "scripts": {
     "predev": "bun run build:player && bun run build:embed",
     "dev": "next dev --webpack",
@@ -10,10 +11,13 @@
     "build": "bun run build:player && bun run build:embed && next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "fumadocs-mdx && next typegen && tsc --noEmit",
+    "check": "bun run lint && bun run typecheck && bun run test:all",
     "test": "vitest run --project unit",
     "test:browser": "vitest run --project browser",
     "test:all": "vitest run",
     "bench": "bun scripts/benchmark.ts",
+    "media": "bun scripts/media/build.ts",
     "terminal": "bun scripts/txtfx-terminal.ts"
   },
   "dependencies": {

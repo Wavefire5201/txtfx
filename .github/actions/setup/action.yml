@@ -1,0 +1,21 @@
+name: Set up project
+description: Install Bun and dependencies, then generate the files tests and builds import.
+
+runs:
+  using: composite
+  steps:
+    # The Bun version comes from "packageManager" in package.json
+    - uses: oven-sh/setup-bun@v2
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-
+
+    - run: bun install --frozen-lockfile
+      shell: bash
+
+    # player-bundle.ts and public/v1/txtfx-scene.js are generated and gitignored
+    - run: bun run build:player && bun run build:embed
+      shell: bash

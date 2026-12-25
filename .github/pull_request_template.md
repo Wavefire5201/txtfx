@@ -8,9 +8,7 @@
 
 <!-- How you verified. Check what applies; delete what doesn't. -->
 
-- [ ] `bun run test` (unit)
-- [ ] `bun run test:browser` (browser / golden tests)
-- [ ] `bun run lint`
+- [ ] `bun run check` (lint, types, unit and browser tests)
 - [ ] `bun run build`
 - [ ] Manual verification (describe below)
 
