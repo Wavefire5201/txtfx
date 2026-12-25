@@ -302,7 +302,8 @@ export const useEditorStore = create<EditorState>((set) => ({
   setSegmentStatus: (status) => set({ segmentStatus: status }),
 
   activeTool: "select",
-  setActiveTool: (tool) => set({ activeTool: tool }),
+  // Mask tools need the overlay: without it their strokes are invisible
+  setActiveTool: (tool) => set(tool === "select" || tool === "pan" ? { activeTool: tool } : { activeTool: tool, showMask: true }),
 
   playing: false,
   currentTime: 0,

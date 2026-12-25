@@ -7,8 +7,8 @@ export interface Demo {
   draw: (typeof art)[keyof typeof art];
   scene: SceneData;
   /** What effects set to "background" stay behind, as fractions of the frame:
-   *  a circle [x, y, radius / height], and everything below a line. */
-  subject?: { circle: [number, number, number]; below?: number };
+   *  a circle [x, y, radius / height]. */
+  subject?: { circle: [number, number, number] };
 }
 
 const DURATION = 5;
@@ -38,17 +38,8 @@ function scene(seed: number, effects: EffectConfig[], ascii: Partial<SceneData["
   };
 }
 
+/** The hero isn't here: it is the editor's own example (src/lib/example-scene.ts). */
 export const DEMOS: Demo[] = [
-  {
-    name: "hero",
-    draw: art.planet,
-    subject: { circle: [0.64, 0.4, 0.26], below: 0.68 },
-    scene: scene(5201, [
-      effect("aurora", { height: 0.5, speed: 1.1, colors: ["#5affb0", "#59b8ff"], colorMode: "gradient", glowRadius: 10 }, "background"),
-      effect("meteor", { intervalMin: 0.6, intervalMax: 1.6, colors: ["#ffffff"], glowRadius: 14 }, "background"),
-      effect("twinkle", { count: 26, colors: ["#ffe9c4", "#bcd6ff"], glowRadius: 14 }),
-    ]),
-  },
   {
     name: "storm",
     draw: art.city,

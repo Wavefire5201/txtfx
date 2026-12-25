@@ -1,20 +1,7 @@
 import { useRef } from "react";
 import { ImageSquareIcon, PlayIcon } from "@phosphor-icons/react";
-import { toast } from "@/components/editor/Toast";
-import { createExampleScene } from "@/lib/example-scene";
+import { loadExample } from "@/lib/load-example";
 import { openImageFile } from "@/lib/open-image";
-import { useEditorStore } from "@/lib/store";
-
-function loadExample() {
-  const { scene, imageUrl } = createExampleScene();
-  if (!imageUrl) {
-    toast("Could not generate example", "warning");
-    return;
-  }
-  const store = useEditorStore.getState();
-  store.setScene(scene);
-  store.setImageUrl(imageUrl);
-}
 
 /** What the canvas shows before there is an image. */
 export function EmptyState() {
@@ -31,7 +18,7 @@ export function EmptyState() {
       <button
         type="button"
         className="toolbar-share"
-        onClick={(e) => { e.stopPropagation(); loadExample(); }}
+        onClick={(e) => { e.stopPropagation(); void loadExample(); }}
       >
         <PlayIcon size={14} style={{ marginRight: 6 }} />
         Try with example

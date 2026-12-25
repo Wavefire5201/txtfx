@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useEditorStore } from "@/lib/store";
-import { createExampleScene } from "@/lib/example-scene";
-import { toast } from "@/components/editor/Toast";
+import { loadExample } from "@/lib/load-example";
 
 const EXAMPLE_PARAM = "example";
 
@@ -35,15 +33,7 @@ export function EditorBootExample() {
     if (!hasExampleFlag(window.location.search)) return;
 
     ranRef.current = true;
-    const { scene, imageUrl: img } = createExampleScene();
-    if (!img) {
-      toast("Could not load example", "warning");
-      return;
-    }
-    const store = useEditorStore.getState();
-    store.setScene(scene);
-    store.setImageUrl(img);
-    toast("Loaded example scene", "info");
+    void loadExample();
 
     const url = new URL(window.location.href);
     url.searchParams.delete(EXAMPLE_PARAM);
