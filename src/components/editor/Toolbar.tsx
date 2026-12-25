@@ -2,7 +2,8 @@
 
 import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
-import { useEditorStore } from "@/lib/store";
+import { animationTime, resetHistory, useEditorStore } from "@/lib/store";
+import { openImageFile } from "@/lib/open-image";
 import { exportStandaloneHTML } from "@/engine/export/html";
 import { exportEmbedSnippet } from "@/engine/export/embed";
 import { exportApngAuto, exportGifAuto, exportStillAuto, exportWebMAuto } from "@/engine/export/client";
@@ -41,6 +42,7 @@ import {
   MoonIcon,
   FilmStripIcon,
   VideoCameraIcon,
+  QuestionIcon,
 } from "@phosphor-icons/react";
 
 function logExportMetrics(m: ExportMetrics) {
@@ -72,6 +74,7 @@ export function Toolbar() {
   const redo = useEditorStore((s) => s.redo);
   const canUndo = useEditorStore((s) => s.canUndo);
   const canRedo = useEditorStore((s) => s.canRedo);
+  const setShortcutsOpen = useEditorStore((s) => s.setShortcutsOpen);
   const [exportOpen, setExportOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   // Set when the custom WebM dialog is open (holds image natural size for aspect)
@@ -114,11 +117,7 @@ export function Toolbar() {
   }
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setImageUrl(reader.result as string);
-    reader.readAsDataURL(file);
+    void openImageFile(e.target.files?.[0]);
     e.target.value = "";
   }
 
@@ -139,7 +138,6 @@ export function Toolbar() {
         if (data.mask?.data && data.image?.width) {
           const restored = await Mask.fromBase64(data.mask.data, data.image.width, data.image.height);
           useEditorStore.getState().setMask(restored);
-          useEditorStore.getState().bumpMaskVersion();
         }
         toast("Scene loaded");
       } catch {
@@ -159,6 +157,8 @@ export function Toolbar() {
     store.setPan(0, 0);
     store.setPlaying(false);
     store.setCurrentTime(0);
+    store.clearMask();
+    resetHistory();
     toast("Canvas reset");
   }
 
@@ -248,6 +248,8 @@ export function Toolbar() {
       const blob = await exportStillAuto(getExportScene(), img, currentMask, {
         width,
         height,
+        // The frame on screen: the store's time is only synced on pause
+        time: useEditorStore.getState().playing ? animationTime.current : useEditorStore.getState().currentTime,
         type: preset.type,
         quality: preset.quality,
         transparent: preset.transparent,
@@ -467,8 +469,14 @@ export function Toolbar() {
       }
       const { id } = await res.json();
       const url = `${window.location.origin}/s/${id}`;
-      await navigator.clipboard.writeText(url);
-      toast("Share link copied to clipboard");
+      try {
+        await navigator.clipboard.writeText(url);
+        toast("Share link copied to clipboard");
+      } catch {
+        // Safari only allows clipboard writes right after a tap, and the upload
+        // outlasts that. The link exists, so hand it over instead of failing.
+        window.prompt("Your share link", url);
+      }
     } catch (err) {
       console.error("Share failed:", err);
       toast("Failed to create share link", "warning");
@@ -482,26 +490,26 @@ export function Toolbar() {
       <span className="toolbar-logo">txtfx</span>
       <span className="toolbar-sep">|</span>
 
-      <button className="toolbar-item" onClick={() => fileRef.current?.click()}>
-        <FolderOpenIcon size={14} style={{ marginRight: 4 }} />
-        Open Image
+      <button className="toolbar-item" onClick={() => fileRef.current?.click()} aria-label="Open image" title="Open image">
+        <FolderOpenIcon size={14} />
+        <span className="toolbar-label">Open Image</span>
       </button>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} aria-label="Open image file" />
 
-      <button className="toolbar-item" onClick={() => sceneFileRef.current?.click()}>
-        <FileArrowUpIcon size={14} style={{ marginRight: 4 }} />
-        Open Scene
+      <button className="toolbar-item" onClick={() => sceneFileRef.current?.click()} aria-label="Open scene" title="Open scene">
+        <FileArrowUpIcon size={14} />
+        <span className="toolbar-label">Open Scene</span>
       </button>
       <input ref={sceneFileRef} type="file" accept=".txtfx,.json" hidden onChange={handleOpenScene} aria-label="Open scene file" />
 
       <span className="toolbar-sep">|</span>
-      <button className="toolbar-item" onClick={undo} disabled={!canUndo} title={`Undo (${modKey}+Z)`} suppressHydrationWarning>
+      <button className="toolbar-item" onClick={undo} disabled={!canUndo} aria-label="Undo" title={`Undo (${modKey}+Z)`} suppressHydrationWarning>
         <ArrowCounterClockwiseIcon size={14} />
       </button>
-      <button className="toolbar-item" onClick={redo} disabled={!canRedo} title={`Redo (${modKey}+Shift+Z)`} suppressHydrationWarning>
+      <button className="toolbar-item" onClick={redo} disabled={!canRedo} aria-label="Redo" title={`Redo (${modKey}+Shift+Z)`} suppressHydrationWarning>
         <ArrowClockwiseIcon size={14} />
       </button>
-      <button className="toolbar-item" onClick={() => setResetOpen(true)} title="Reset canvas">
+      <button className="toolbar-item" onClick={() => setResetOpen(true)} aria-label="Reset canvas" title="Reset canvas">
         <TrashIcon size={14} />
       </button>
       <ConfirmDialog
@@ -519,24 +527,28 @@ export function Toolbar() {
           onClick={exporting ? cancelExport : () => setExportOpen(!exportOpen)}
           aria-expanded={exportOpen}
           aria-haspopup="menu"
+          aria-label={exporting ? "Cancel export" : "Export"}
+          title={exporting ? "Cancel export" : "Export"}
         >
-          <ExportIcon size={14} style={{ marginRight: 4 }} />
+          {!exporting && <ExportIcon size={14} />}
           {exporting ? (
             <>
-              <svg width="14" height="14" viewBox="0 0 24 24" style={{ animation: "spin 0.8s linear infinite", marginRight: 6 }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" style={{ animation: "spin 0.8s linear infinite" }}>
                 <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
                 <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" opacity={0.25} />
                 <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" strokeDashoffset="15.7" />
               </svg>
-              Cancel
+              <span className="toolbar-label">Cancel</span>
               {exportProgress > 0 && (
                 <span style={{ marginLeft: 6, opacity: 0.7 }}>{exportProgress}%</span>
               )}
             </>
           ) : (
             <>
-              Export
-              <CaretDownIcon size={10} style={{ marginLeft: 4, opacity: 0.5 }} />
+              <span className="toolbar-label">
+                Export
+                <CaretDownIcon size={10} style={{ marginLeft: 4, opacity: 0.5 }} />
+              </span>
             </>
           )}
         </button>
@@ -618,10 +630,13 @@ export function Toolbar() {
 
       <div className="toolbar-spacer" />
 
-      <Link href="/docs" className="toolbar-item" target="_blank" title="Documentation">
+      <Link href="/docs" className="toolbar-item toolbar-wide-only" target="_blank" title="Documentation">
         Docs
       </Link>
-      <button className="toolbar-item" onClick={toggleTheme} title={lightMode ? "Dark mode" : "Light mode"}>
+      <button className="toolbar-item toolbar-wide-only" onClick={() => setShortcutsOpen(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+        <QuestionIcon size={14} />
+      </button>
+      <button className="toolbar-item" onClick={toggleTheme} aria-label={lightMode ? "Dark mode" : "Light mode"} title={lightMode ? "Dark mode" : "Light mode"}>
         {lightMode ? <MoonIcon size={14} /> : <SunIcon size={14} />}
       </button>
 
@@ -638,17 +653,17 @@ export function Toolbar() {
         />
       )}
 
-      <button className="toolbar-share" onClick={handleShare} disabled={sharing}>
+      <button className="toolbar-share" onClick={handleShare} disabled={sharing} aria-label="Share" title="Create a share link">
         {sharing ? (
-          <svg width="14" height="14" viewBox="0 0 24 24" style={{ animation: "spin 0.8s linear infinite", marginRight: 6 }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" style={{ animation: "spin 0.8s linear infinite" }}>
             <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
             <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" opacity={0.25} />
             <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="31.4 31.4" strokeLinecap="round" strokeDashoffset="15.7" />
           </svg>
         ) : (
-          <ShareIcon size={14} style={{ marginRight: 6 }} />
+          <ShareIcon size={14} />
         )}
-        Share
+        <span className="toolbar-label">Share</span>
       </button>
     </div>
   );

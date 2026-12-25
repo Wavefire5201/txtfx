@@ -2,7 +2,8 @@
 
 import { useState, useSyncExternalStore } from "react";
 import * as Slider from "@radix-ui/react-slider";
-import { useEditorStore } from "@/lib/store";
+import { pushMaskHistory, useEditorStore } from "@/lib/store";
+import { useCompactLayout } from "@/lib/use-compact-layout";
 import {
   CursorIcon,
   PaintBrushIcon,
@@ -61,17 +62,18 @@ export function ToolPanel() {
   const toggleLayer = useEditorStore((s) => s.toggleLayer);
   const mask = useEditorStore((s) => s.mask);
   const bumpMaskVersion = useEditorStore((s) => s.bumpMaskVersion);
-  const collapsed = useEditorStore((s) => s.leftPanelCollapsed);
+  const compact = useCompactLayout();
+  const collapsed = useEditorStore((s) => s.leftPanelCollapsed) && !compact;
   const imageUrl = useEditorStore((s) => s.imageUrl);
   const segmentStatus = useEditorStore((s) => s.segmentStatus);
   const toggleCollapsed = useEditorStore((s) => s.toggleLeftPanel);
 
   const tools = [
-    { id: "select" as const, icon: <CursorIcon size={16} />, title: "Select (S)", shortcut: "S" },
-    { id: "brush-fg" as const, icon: <PaintBrushIcon size={16} />, title: "Foreground brush (B)", shortcut: "B" },
-    { id: "brush-bg" as const, icon: <PaintBrushHouseholdIcon size={16} />, title: "Background brush (N)", shortcut: "N" },
-    { id: "pan" as const, icon: <HandIcon size={16} />, title: "Pan (V)", shortcut: "V" },
-    { id: "object-select" as const, icon: <CursorClickIcon size={16} />, title: "Object select (O)", shortcut: "O" },
+    { id: "select" as const, icon: <CursorIcon size={16} />, title: "Select (S)", name: "Select", shortcut: "S" },
+    { id: "brush-fg" as const, icon: <PaintBrushIcon size={16} />, title: "Foreground brush (B)", name: "Subject", shortcut: "B" },
+    { id: "brush-bg" as const, icon: <PaintBrushHouseholdIcon size={16} />, title: "Background brush (N)", name: "Backdrop", shortcut: "N" },
+    { id: "pan" as const, icon: <HandIcon size={16} />, title: "Pan (V)", name: "Pan", shortcut: "V" },
+    { id: "object-select" as const, icon: <CursorClickIcon size={16} />, title: "Object select (O)", name: "Object", shortcut: "O" },
   ];
 
   async function detectSubject() {
@@ -87,7 +89,9 @@ export function ToolPanel() {
   function handleClearMask() {
     clearObjectSelection();
     if (mask) {
+      pushMaskHistory();
       mask.clear(255);
+      pushMaskHistory();
       bumpMaskVersion();
     }
   }
@@ -122,7 +126,7 @@ export function ToolPanel() {
   }
 
   return (
-    <div className="panel" role="complementary" aria-label="Tools and layers">
+    <div className="panel panel--tools" role="complementary" aria-label="Tools and layers">
       <div className="panel-section">
         <div className="panel-label">
           <span>Tools</span>
@@ -146,7 +150,7 @@ export function ToolPanel() {
               onClick={() => setActiveTool(t.id)}
             >
               {t.icon}
-              <span className="tool-shortcut">{t.shortcut}</span>
+              <span className="tool-shortcut">{compact ? t.name : t.shortcut}</span>
             </button>
           ))}
         </div>
@@ -224,7 +228,9 @@ export function ToolPanel() {
         </Slider.Root>
 
         {activeTool === "object-select" && (
-          <p className="mask-hint">Click an object to mask it. Alt-click excludes a spot. Esc starts a new object.</p>
+          <p className="mask-hint">{compact
+            ? "Tap an object to mask it. Tap again to add to it."
+            : "Click an object to mask it. Alt-click excludes a spot. Esc starts a new object."}</p>
         )}
         <button
           className="mask-clear-btn"
@@ -262,7 +268,7 @@ export function ToolPanel() {
           open={clearMaskOpen}
           onOpenChange={setClearMaskOpen}
           title="Clear mask"
-          description="This will reset the entire mask to background. Painted foreground regions will be lost."
+          description="This resets the entire mask to background. You can undo it."
           confirmLabel="Clear"
           onConfirm={handleClearMask}
         />

@@ -5,10 +5,13 @@ import { type SceneData, type EffectConfig, createDefaultScene } from "@/engine/
 import type { EffectType, MaskRegion } from "@/engine/effects/types";
 import { Mask } from "@/engine/mask";
 import { saveState } from "@/lib/cache";
+import { normalizeScene, uniqueEffectId, type RawScene } from "@/lib/normalize-scene";
 import { clearGlowCache } from "@/engine/glow-cache";
 import type { SegmentPoint } from "@/lib/segment/protocol";
 
 type Tool = "select" | "brush-fg" | "brush-bg" | "pan" | "object-select";
+
+export type CompactPanel = "tools" | "style" | "effects" | "timeline";
 
 /** An object-select click: image pixels for the model, plus its position
  * relative to the displayed canvas (0..1) for drawing the marker. */
@@ -24,7 +27,8 @@ export interface SegmentStatus {
 interface EditorState {
   // Scene
   scene: SceneData;
-  setScene: (scene: SceneData) => void;
+  /** Loads a scene from any source; see normalizeScene for what gets repaired. */
+  setScene: (scene: RawScene) => void;
   updateAscii: (updates: Partial<SceneData["ascii"]>) => void;
   updateImage: (updates: Partial<SceneData["image"]>) => void;
   updatePlayback: (updates: Partial<SceneData["playback"]>) => void;
@@ -47,6 +51,8 @@ interface EditorState {
   mask: Mask | null;
   initMask: (width: number, height: number) => void;
   setMask: (mask: Mask) => void;
+  /** Drops the mask entirely; the next image starts with a fresh one. */
+  clearMask: () => void;
   maskVersion: number;
   bumpMaskVersion: () => void;
   maskFeather: number;
@@ -95,6 +101,13 @@ interface EditorState {
   toggleLeftPanel: () => void;
   toggleRightPanel: () => void;
 
+  /** The open tab of the compact (phone/tablet) layout; null = sheet closed. */
+  compactPanel: CompactPanel | null;
+  setCompactPanel: (panel: CompactPanel | null) => void;
+
+  shortcutsOpen: boolean;
+  setShortcutsOpen: (open: boolean) => void;
+
   // Timeline collapse
   timelineCollapsed: boolean;
   toggleTimeline: () => void;
@@ -106,39 +119,79 @@ interface EditorState {
   canRedo: boolean;
 }
 
-let effectCounter = 0;
-
 const MAX_HISTORY = 50;
+/** Scene edits closer together than this (a slider drag) undo as one step. */
+const COALESCE_MS = 400;
+
+interface MaskSnapshot { data: Uint8Array; width: number; height: number }
 
 interface HistoryEntry {
+  /** Scenes are updated immutably, so holding the reference is a snapshot. */
   scene: SceneData;
-  mask?: { data: Uint8Array; width: number; height: number };
+  mask?: MaskSnapshot;
 }
 
 let _history: HistoryEntry[] = [];
 let _historyIndex = -1;
 let _skipHistory = false;
+let _lastSceneEditAt = -Infinity;
 
-function pushHistory(scene: SceneData, mask?: Mask | null) {
-  if (_skipHistory) return;
-  // Truncate any redo states
-  _history = _history.slice(0, _historyIndex + 1);
-  _history.push({
-    scene: JSON.parse(JSON.stringify(scene)),
-    mask: mask ? { data: new Uint8Array(mask.data), width: mask.width, height: mask.height } : undefined,
-  });
+// Masks are one byte per image pixel (12 MB for a phone photo) and painted in
+// place. Entries share a snapshot until the mask actually changes; copying it
+// for every scene edit made a slider drag allocate hundreds of megabytes.
+let _maskSnapshot: { mask: Mask; version: number; snapshot: MaskSnapshot } | null = null;
+
+function snapshotMask(mask: Mask | null, version: number): MaskSnapshot | undefined {
+  if (!mask) return undefined;
+  if (_maskSnapshot?.mask !== mask || _maskSnapshot.version !== version) {
+    const snapshot = { data: new Uint8Array(mask.data), width: mask.width, height: mask.height };
+    _maskSnapshot = { mask, version, snapshot };
+  }
+  return _maskSnapshot.snapshot;
+}
+
+function pushHistory(entry: HistoryEntry) {
+  _history = _history.slice(0, _historyIndex + 1); // drop redo states
+  _history.push(entry);
   if (_history.length > MAX_HISTORY) _history.shift();
   _historyIndex = _history.length - 1;
 }
 
-/** Snapshot the current mask to the history stack (called after paint stroke ends) */
+/** Snapshot the current mask to the history stack (called around paint strokes). */
 export function pushMaskHistory() {
-  const state = useEditorStore.getState();
-  pushHistory(state.scene, state.mask);
-  useEditorStore.setState({
-    canUndo: _historyIndex > 0,
-    canRedo: false,
-  });
+  const { scene, mask, maskVersion } = useEditorStore.getState();
+  _maskSnapshot = null; // painted in place since the last version bump
+  _lastSceneEditAt = -Infinity;
+  pushHistory({ scene, mask: snapshotMask(mask, maskVersion) });
+  useEditorStore.setState({ canUndo: _historyIndex > 0, canRedo: false });
+}
+
+/** Makes the current state the oldest one undo can reach (after loading a scene). */
+export function resetHistory() {
+  const { scene, mask, maskVersion } = useEditorStore.getState();
+  _history = [{ scene, mask: snapshotMask(mask, maskVersion) }];
+  _historyIndex = 0;
+  _lastSceneEditAt = -Infinity;
+  useEditorStore.setState({ canUndo: false, canRedo: false });
+}
+
+function restoreHistory(index: number) {
+  _historyIndex = index;
+  _lastSceneEditAt = -Infinity;
+  const { scene, mask } = _history[index];
+  _skipHistory = true;
+  useEditorStore.setState((s) => ({
+    scene,
+    mask: mask ? new Mask(mask.width, mask.height, new Uint8Array(mask.data)) : s.mask,
+    maskVersion: s.maskVersion + 1,
+    canUndo: index > 0,
+    canRedo: index < _history.length - 1,
+  }));
+  _skipHistory = false;
+}
+
+function sameEffects(a: SceneData, b: SceneData): boolean {
+  return a.effects.length === b.effects.length && a.effects.every((fx, i) => fx.id === b.effects[i].id);
 }
 
 /**
@@ -151,27 +204,10 @@ export const animationTime = { current: 0 };
 export const useEditorStore = create<EditorState>((set) => ({
   scene: createDefaultScene(),
   setScene: (scene) => {
-    // Migrate legacy loop -> mode on effects
-    const migrated = {
-      ...scene,
-      effects: scene.effects.map((fx) => {
-        // Legacy scenes stored timeline.loop instead of timeline.mode
-        const tl = fx.timeline as {
-          start: number;
-          end: number | null;
-          mode?: "continuous" | "one-shot";
-          loop?: boolean;
-        };
-        if (tl.mode === undefined && tl.loop !== undefined) {
-          return { ...fx, timeline: { start: tl.start, end: tl.end, mode: tl.loop ? "continuous" as const : "one-shot" as const } };
-        }
-        return fx;
-      }),
-    };
     // Loading a different scene almost always means a different palette — drop
     // sprites cached from the previous scene rather than letting them age out via FIFO.
     clearGlowCache();
-    set({ scene: migrated });
+    set({ scene: normalizeScene(scene) });
   },
   updateAscii: (updates) =>
     set((s) => ({ scene: { ...s.scene, ascii: { ...s.scene.ascii, ...updates } } })),
@@ -187,7 +223,7 @@ export const useEditorStore = create<EditorState>((set) => ({
 
   addEffect: (type) =>
     set((s) => {
-      const id = `${type}-${++effectCounter}`;
+      const id = uniqueEffectId(type, s.scene.effects.map((e) => e.id));
       const effect: EffectConfig = {
         id,
         type,
@@ -252,7 +288,8 @@ export const useEditorStore = create<EditorState>((set) => ({
 
   mask: null,
   initMask: (width, height) => set({ mask: new Mask(width, height) }),
-  setMask: (mask) => set({ mask, maskVersion: 0 }),
+  setMask: (mask) => set((s) => ({ mask, maskVersion: s.maskVersion + 1 })),
+  clearMask: () => set((s) => ({ mask: null, maskVersion: s.maskVersion + 1 })),
   maskVersion: 0,
   bumpMaskVersion: () => set((s) => ({ maskVersion: s.maskVersion + 1 })),
   maskFeather: 4,
@@ -305,58 +342,40 @@ export const useEditorStore = create<EditorState>((set) => ({
   toggleLeftPanel: () => set((s) => ({ leftPanelCollapsed: !s.leftPanelCollapsed })),
   toggleRightPanel: () => set((s) => ({ rightPanelCollapsed: !s.rightPanelCollapsed })),
 
+  compactPanel: "effects",
+  setCompactPanel: (panel) => set({ compactPanel: panel }),
+
+  shortcutsOpen: false,
+  setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
+
   timelineCollapsed: false,
   toggleTimeline: () => set((s) => ({ timelineCollapsed: !s.timelineCollapsed })),
 
   canUndo: false,
   canRedo: false,
   undo: () => {
-    if (_historyIndex <= 0) return;
-    _historyIndex--;
-    _skipHistory = true;
-    const entry = _history[_historyIndex];
-    const restoredScene = JSON.parse(JSON.stringify(entry.scene));
-    set((s) => ({
-      scene: restoredScene,
-      mask: entry.mask ? new Mask(entry.mask.width, entry.mask.height, new Uint8Array(entry.mask.data)) : s.mask,
-      maskVersion: s.maskVersion + 1,
-      canUndo: _historyIndex > 0,
-      canRedo: true,
-    }));
-    _lastSceneJson = JSON.stringify(restoredScene);
-    _skipHistory = false;
+    if (_historyIndex > 0) restoreHistory(_historyIndex - 1);
   },
   redo: () => {
-    if (_historyIndex >= _history.length - 1) return;
-    _historyIndex++;
-    _skipHistory = true;
-    const entry = _history[_historyIndex];
-    const restoredScene = JSON.parse(JSON.stringify(entry.scene));
-    set((s) => ({
-      scene: restoredScene,
-      mask: entry.mask ? new Mask(entry.mask.width, entry.mask.height, new Uint8Array(entry.mask.data)) : s.mask,
-      maskVersion: s.maskVersion + 1,
-      canUndo: true,
-      canRedo: _historyIndex < _history.length - 1,
-    }));
-    _lastSceneJson = JSON.stringify(restoredScene);
-    _skipHistory = false;
+    if (_historyIndex < _history.length - 1) restoreHistory(_historyIndex + 1);
   },
 }));
 
 // Track scene changes for undo/redo
-let _lastSceneJson = "";
-useEditorStore.subscribe((state) => {
-  if (_skipHistory) return;
-  const json = JSON.stringify(state.scene);
-  if (json === _lastSceneJson) return;
-  _lastSceneJson = json;
-  pushHistory(state.scene, state.mask);
-  // Update canUndo/canRedo flags
-  useEditorStore.setState({
-    canUndo: _historyIndex > 0,
-    canRedo: false, // New action clears redo
-  });
+resetHistory();
+useEditorStore.subscribe((state, prev) => {
+  if (_skipHistory || state.scene === prev.scene) return;
+  const entry = { scene: state.scene, mask: snapshotMask(state.mask, state.maskVersion) };
+  const now = performance.now();
+  // Never fold into the oldest entry: that is the state undo must return to
+  const continuesDrag =
+    now - _lastSceneEditAt < COALESCE_MS &&
+    _historyIndex > 0 && _historyIndex === _history.length - 1 &&
+    sameEffects(state.scene, prev.scene);
+  if (continuesDrag) _history[_historyIndex] = entry;
+  else pushHistory(entry);
+  _lastSceneEditAt = now;
+  useEditorStore.setState({ canUndo: _historyIndex > 0, canRedo: false });
 });
 
 // Auto-save to IndexedDB (debounced) — handles large images that exceed localStorage limits

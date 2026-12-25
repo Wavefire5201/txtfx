@@ -1,0 +1,196 @@
+/* Phones and portrait tablets: canvas on top, one panel at a time below it,
+   chosen with the bottom tabs. Keep the query in sync with
+   lib/use-compact-layout.ts. */
+
+.compact-tabs {
+  display: none;
+}
+
+@media (max-width: 820px), (max-height: 500px) and (pointer: coarse) {
+  .editor,
+  .editor--left-collapsed,
+  .editor--right-collapsed,
+  .editor--timeline-collapsed {
+    --sheet: clamp(180px, 38dvh, 420px);
+    grid-template:
+      "toolbar" 48px
+      "canvas" minmax(0, 1fr)
+      "transport" 44px
+      "sheet" var(--sheet)
+      "tabs" auto
+      / minmax(0, 1fr);
+    transition: none;
+  }
+  .editor[data-panel="none"] { --sheet: 0px; }
+
+  .toolbar { grid-area: toolbar; }
+  .viewport { grid-area: canvas; }
+  .compact-tabs { grid-area: tabs; }
+  .panel, .timeline-tracks { grid-area: sheet; }
+  .timeline { display: contents; }
+  .timeline-controls { grid-area: transport; }
+
+  /* One panel at a time */
+  .panel { display: none; }
+  .editor[data-panel="tools"] .panel--tools { display: block; }
+  .editor[data-panel="style"] .properties-panel,
+  .editor[data-panel="effects"] .properties-panel { display: block; }
+  .editor[data-panel="style"] .panel-section--effects,
+  .editor[data-panel="effects"] .panel-section--style { display: none; }
+  .panel, .timeline-tracks { overscroll-behavior: contain; }
+  .panel-collapse-btn,
+  .panel-section--shortcuts { display: none; }
+
+  /* Tabs */
+  .compact-tabs {
+    display: flex;
+    background: var(--bg-toolbar);
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+  .compact-tab {
+    flex: 1;
+    min-width: 0;
+    height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .compact-tab[aria-pressed="true"] { color: var(--accent); }
+
+  /* Toolbar: icons only, sharing the width evenly */
+  .toolbar {
+    gap: 0;
+    padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
+  }
+  .toolbar-logo { margin-right: 6px; }
+  .toolbar-sep, .toolbar-wide-only { display: none; }
+  .toolbar-item,
+  .toolbar-share {
+    min-width: 36px;
+    height: 40px;
+    justify-content: center;
+    padding: 0 8px;
+  }
+  .toolbar-item svg { width: 18px; height: 18px; }
+  .toolbar-share { margin-left: 4px; height: 34px; }
+  .toolbar-dropdown {
+    position: fixed;
+    top: 52px;
+    left: auto;
+    right: 8px;
+    max-height: calc(100dvh - 64px);
+  }
+  .toolbar-dropdown-item { padding: 11px 12px; }
+
+  /* Transport */
+  .timeline-controls {
+    background: var(--bg-panel);
+    border: none;
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .timeline-controls .toolbar-sep { display: none; }
+  .timeline-btn { min-width: 36px; height: 36px; }
+  .timeline-btn-collapse { display: none; }
+  .timeline-time { min-width: 0; white-space: nowrap; }
+  .timeline-setting { margin-left: 4px; }
+  .timeline-setting-input { height: 30px; }
+
+  /* Tracks: rows tall enough to grab */
+  .timeline-tracks { background: var(--bg-panel); }
+  .timeline-labels { width: 92px; }
+  .timeline-label, .timeline-bar { height: 36px; flex-shrink: 0; }
+  .timeline-bar { padding: 6px 0; }
+  .timeline-bar-fill { height: 22px; }
+  .timeline-bar-handle { width: 10px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+  /* Panel controls */
+  .tool-grid { grid-template-columns: repeat(5, 1fr); }
+  .tool-btn { padding: 10px 2px 8px; gap: 4px; }
+  .tool-shortcut { font-family: inherit; font-size: 10px; }
+  .slider-root { height: 28px; }
+  .layer-item { padding: 12px 10px; font-size: 12px; }
+  .mask-clear-btn { padding: 11px 8px; font-size: 12px; }
+  .effect-card-header { padding: 12px 10px; }
+  .effect-order-btn { width: 40px; height: 32px; }
+  .prop-label, .effect-card-title, .add-effect-btn { font-size: 12px; }
+
+  /* The panel is short, so adding an effect sits above the list and its menu
+     takes part in the page flow instead of floating out of view */
+  .panel-section--effects { display: flex; min-height: 0; }
+  .effects-list { flex: none; overflow: visible; }
+  .add-effect-wrap { order: -1; padding-bottom: 8px; }
+  .add-effect-menu {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    max-height: none;
+    margin-top: 6px;
+    box-shadow: none;
+  }
+  .add-effect-option { padding: 11px 10px; }
+
+  /* Canvas chrome */
+  .perf-hud-wrap, .viewport-info-details { display: none; }
+  .toast-container {
+    top: 56px;
+    bottom: auto;
+    left: 12px;
+    right: 12px;
+    align-items: center;
+  }
+}
+
+/* iOS zooms the page when focusing a field with text under 16px */
+@media (pointer: coarse) {
+  .timeline-setting-input,
+  .prop-value--input,
+  .preset-name-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar-logo,
+  .toolbar-share .toolbar-label,
+  .timeline-setting-label { display: none; }
+}
+
+@media (max-width: 360px) {
+  .timeline-controls { gap: 0; }
+  .timeline-btn { min-width: 30px; }
+  .timeline-time { font-size: 10px; }
+  .timeline-setting-unit { display: none; }
+}
+
+/* A phone on its side: controls beside the canvas, not under it */
+@media (max-width: 820px) and (max-height: 500px) and (min-aspect-ratio: 4/3),
+  (max-height: 500px) and (pointer: coarse) and (min-aspect-ratio: 4/3) {
+  .editor,
+  .editor--left-collapsed,
+  .editor--right-collapsed,
+  .editor--timeline-collapsed {
+    --sheet: clamp(240px, 38vw, 340px);
+    grid-template:
+      "toolbar toolbar" 44px
+      "canvas sheet" minmax(0, 1fr)
+      "transport tabs" 44px
+      / minmax(0, 1fr) var(--sheet);
+  }
+  /* The tabs stay reachable when the panel is closed */
+  .editor[data-panel="none"] {
+    --sheet: 240px;
+    grid-template-areas: "toolbar toolbar" "canvas canvas" "transport tabs";
+  }
+  .compact-tabs { padding-bottom: 0; }
+  .compact-tab { height: 44px; font-size: 10px; gap: 1px; }
+  .compact-tab svg { width: 16px; height: 16px; }
+}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import * as Switch from "@radix-ui/react-switch";
 import * as Slider from "@radix-ui/react-slider";
 import { useEditorStore } from "@/lib/store";
+import { useCompactLayout } from "@/lib/use-compact-layout";
 import { createEffect, EFFECT_LABELS, type EffectType } from "@/engine/effects";
 import { RAMP_PRESETS } from "@/engine/ascii";
 import type { ControlDescriptor } from "@/engine/effects/types";
@@ -43,6 +44,7 @@ function deletePreset(type: string, name: string) {
 }
 import {
   CaretDownIcon,
+  CaretUpIcon,
   CaretRightIcon,
   CaretLeftIcon,
   TrashIcon,
@@ -356,7 +358,8 @@ export function PropertiesPanel() {
   const expandedEffects = useEditorStore((s) => s.expandedEffects);
   const toggleExpandEffect = useEditorStore((s) => s.toggleExpandEffect);
   const reorderEffect = useEditorStore((s) => s.reorderEffect);
-  const collapsed = useEditorStore((s) => s.rightPanelCollapsed);
+  const compact = useCompactLayout();
+  const collapsed = useEditorStore((s) => s.rightPanelCollapsed) && !compact;
   const toggleCollapsed = useEditorStore((s) => s.toggleRightPanel);
 
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -388,7 +391,7 @@ export function PropertiesPanel() {
 
   return (
     <div className="panel properties-panel" role="complementary" aria-label="Effect properties">
-      <div className="panel-section">
+      <div className="panel-section panel-section--style">
         <div className="panel-label">
           <span>ASCII Settings</span>
             <button
@@ -622,7 +625,7 @@ export function PropertiesPanel() {
           const fsUnit = scene.ascii.fontSize.replace(/[\d.]/g, "") || "vw";
           const sliderRange = fsUnit === "px"
             ? { min: 6, max: 32, step: 1 }
-            : { min: 0.4, max: 2, step: 0.05 };
+            : { min: 0.4, max: 4, step: 0.05 };
           return (
             <>
               <div className="prop-row" style={{ marginTop: 8 }}>
@@ -652,7 +655,7 @@ export function PropertiesPanel() {
                     value={fsUnit}
                     onChange={(u) => updateAscii({ fontSize: `${u === "px" ? 12 : 0.85}${u}` })}
                     options={[
-                      { label: "vw", value: "vw" },
+                      { label: "%", value: "vw" },
                       { label: "px", value: "px" },
                     ]}
                   />
@@ -713,7 +716,7 @@ export function PropertiesPanel() {
               <div
                 key={fx.id}
                 className={`effect-card ${isExpanded ? "effect-card--expanded" : ""} ${dragOverIndex === idx ? "effect-card--drag-over" : ""}`}
-                draggable
+                draggable={!compact}
                 onDragStart={(e) => { setDragIndex(idx); e.dataTransfer.effectAllowed = "move"; }}
                 onDragOver={(e) => { e.preventDefault(); setDragOverIndex(idx); }}
                 onDragLeave={() => setDragOverIndex(null)}
@@ -811,6 +814,20 @@ export function PropertiesPanel() {
                         onChange={(key, val) => updateEffectParams(fx.id, { [key]: val })}
                       />
                     ))}
+
+                    {scene.effects.length > 1 && (
+                      <div className="effect-card-region">
+                        <span className="prop-label">Layer order</span>
+                        <span className="effect-order">
+                          <button className="effect-order-btn" disabled={idx === 0} onClick={() => reorderEffect(idx, idx - 1)} aria-label={`Move ${meta.label} up`} title="Move up">
+                            <CaretUpIcon size={12} />
+                          </button>
+                          <button className="effect-order-btn" disabled={idx === scene.effects.length - 1} onClick={() => reorderEffect(idx, idx + 1)} aria-label={`Move ${meta.label} down`} title="Move down">
+                            <CaretDownIcon size={12} />
+                          </button>
+                        </span>
+                      </div>
+                    )}
 
                     <div className="effect-presets">
                       <div className="prop-row" style={{ marginTop: 8 }}>

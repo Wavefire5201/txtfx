@@ -134,6 +134,14 @@ html.light-mode .landing {
   padding: 6px 8px;
 }
 
+@media (max-width: 400px) {
+  .landing-nav { gap: 0; }
+  .landing-nav-link { padding-inline: 8px; }
+  .landing-nav-link:last-child { padding-right: 0; }
+  /* The page heading says it again right below */
+  .showcase-nav-tag { display: none; }
+}
+
 /* Hero */
 
 .landing-hero {

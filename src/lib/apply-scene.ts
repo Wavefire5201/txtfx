@@ -1,4 +1,4 @@
-import { useEditorStore } from "./store";
+import { resetHistory, useEditorStore } from "./store";
 import { Mask } from "@/engine/mask";
 import type { SceneData } from "@/engine/scene";
 
@@ -19,4 +19,5 @@ export async function applySharedScene(scene: SceneData): Promise<void> {
       /* corrupt mask data — leave the scene mask-less rather than crash */
     }
   }
+  resetHistory();
 }

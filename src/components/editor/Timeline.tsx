@@ -1,9 +1,101 @@
 "use client";
 
-import { useRef, useCallback, useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useEditorStore, animationTime } from "@/lib/store";
 import { EFFECT_LABELS } from "@/engine/effects";
+import { timelineTicks } from "@/lib/timeline-ticks";
+import { useCompactLayout } from "@/lib/use-compact-layout";
+import type { EffectConfig } from "@/engine/scene";
 import { SkipBack as SkipBackIcon, Play as PlayIcon, Pause as PauseIcon, SkipForward as SkipForwardIcon, CaretUp as CaretUpIcon, CaretDown as CaretDownIcon } from "@phosphor-icons/react";
+
+const NUDGE = 0.5; // seconds per arrow key press
+const tenths = (t: number) => Math.round(t * 10) / 10;
+
+function formatTime(t: number): string {
+  // Round before splitting, or 59.96s would read 00:60.0
+  const total = tenths(t);
+  const m = Math.floor(total / 60);
+  return `${String(m).padStart(2, "0")}:${(total % 60).toFixed(1).padStart(4, "0")}`;
+}
+
+/** Number field that applies as you type but lets you clear it to retype. */
+function NumberSetting({ label, name, value, min, max, unit, onCommit }: {
+  label: string; name: string; value: number; min: number; max: number; unit?: string;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <label className="timeline-setting">
+      <span className="timeline-setting-label">{label}</span>
+      <input
+        type="number"
+        className="timeline-setting-input"
+        aria-label={name}
+        value={draft ?? value}
+        min={min}
+        max={max}
+        step={1}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = Number(e.target.value);
+          if (e.target.value !== "" && n >= min && n <= max) onCommit(n);
+        }}
+        onBlur={() => {
+          const n = Number(draft);
+          if (draft && Number.isFinite(n)) onCommit(Math.max(min, Math.min(max, n)));
+          setDraft(null);
+        }}
+      />
+      {unit && <span className="timeline-setting-unit">{unit}</span>}
+    </label>
+  );
+}
+
+/** One end of an effect's bar: drag it, or use the arrow keys. */
+function TrimHandle({ fx, edge, duration, trackWidth }: {
+  fx: EffectConfig; edge: "start" | "end"; duration: number; trackWidth: () => number;
+}) {
+  const updateEffect = useEditorStore((s) => s.updateEffect);
+  const dragRef = useRef<{ x: number; time: number } | null>(null);
+  const { start } = fx.timeline;
+  const end = fx.timeline.end ?? duration;
+  const value = edge === "start" ? start : end;
+  const [min, max] = edge === "start" ? [0, end] : [start, duration];
+
+  function moveTo(time: number) {
+    const next = tenths(Math.max(min, Math.min(max, time)));
+    if (next !== value) updateEffect(fx.id, { timeline: { ...fx.timeline, [edge]: next } });
+  }
+
+  return (
+    <div
+      className={`timeline-bar-handle timeline-bar-handle--${edge}`}
+      tabIndex={0}
+      role="slider"
+      aria-label={`${EFFECT_LABELS[fx.type].label} ${edge} time`}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={tenths(value)}
+      aria-valuetext={`${value.toFixed(1)}s`}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        moveTo(value + (e.key === "ArrowRight" ? NUDGE : -NUDGE));
+      }}
+      onPointerDown={(e) => {
+        e.stopPropagation(); // not a seek
+        e.currentTarget.setPointerCapture(e.pointerId);
+        dragRef.current = { x: e.clientX, time: value };
+      }}
+      onPointerMove={(e) => {
+        if (!dragRef.current) return;
+        e.stopPropagation();
+        moveTo(dragRef.current.time + ((e.clientX - dragRef.current.x) / trackWidth()) * duration);
+      }}
+      onLostPointerCapture={() => { dragRef.current = null; }}
+    />
+  );
+}
 
 export function Timeline() {
   const scene = useEditorStore((s) => s.scene);
@@ -12,77 +104,58 @@ export function Timeline() {
   const currentTime = useEditorStore((s) => s.currentTime);
   const setCurrentTime = useEditorStore((s) => s.setCurrentTime);
   const updatePlayback = useEditorStore((s) => s.updatePlayback);
-  const updateEffect = useEditorStore((s) => s.updateEffect);
+  const compactPanel = useEditorStore((s) => s.compactPanel);
+  const setCompactPanel = useEditorStore((s) => s.setCompactPanel);
+  const compact = useCompactLayout();
   const timelineCollapsed = useEditorStore((s) => s.timelineCollapsed);
   const toggleTimeline = useEditorStore((s) => s.toggleTimeline);
+  const showTracks = compact ? compactPanel === "timeline" : !timelineCollapsed;
   const rulerRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const timeDisplayRef = useRef<HTMLSpanElement>(null);
-  const [dragging, setDragging] = useState<{ id: string; edge: "start" | "end" | "move"; startX: number; origStart: number; origEnd: number | null } | null>(null);
-
-  function formatTime(t: number): string {
-    const m = Math.floor(t / 60);
-    const s = (t % 60).toFixed(1);
-    return `${String(m).padStart(2, "0")}:${s.padStart(4, "0")}`;
-  }
+  const resumeRef = useRef<boolean | null>(null); // whether a scrub interrupted playback
 
   const duration = scene.playback.duration;
-  const ticks = Array.from({ length: Math.ceil(duration / 2) + 1 }, (_, i) => i * 2);
-  const playheadPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
-  // Smooth playhead: update DOM directly via rAF while playing, bypassing React renders
+  // The playhead and clock are written here only, never through JSX: while
+  // playing they follow animationTime every frame without a React render, and
+  // React would skip or misplace updates to nodes something else has changed.
   useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    function tick() {
-      const t = animationTime.current;
-      const dur = useEditorStore.getState().scene.playback.duration;
-      if (playheadRef.current && dur > 0) {
-        playheadRef.current.style.left = `${(t / dur) * 100}%`;
-      }
-      if (timeDisplayRef.current) {
-        const m = Math.floor(t / 60);
-        const s = (t % 60).toFixed(1);
-        timeDisplayRef.current.textContent = `${String(m).padStart(2, "0")}:${s.padStart(4, "0")} / ${formatTime(dur)}`;
-      }
-      raf = requestAnimationFrame(tick);
+    function show(t: number) {
+      if (playheadRef.current) playheadRef.current.style.left = `${duration > 0 ? (t / duration) * 100 : 0}%`;
+      if (timeDisplayRef.current) timeDisplayRef.current.textContent = `${formatTime(t)} / ${formatTime(duration)}`;
     }
-    raf = requestAnimationFrame(tick);
+    if (!playing) {
+      show(currentTime);
+      return;
+    }
+    let raf = 0;
+    const tick = () => {
+      show(animationTime.current);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
     return () => cancelAnimationFrame(raf);
-  }, [playing]);
+  }, [playing, currentTime, duration, showTracks]);
 
-  const seekTo = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      const ruler = rulerRef.current;
-      if (!ruler) return;
-      const rect = ruler.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const pct = Math.max(0, Math.min(1, x / rect.width));
-      setCurrentTime(pct * duration);
-    },
-    [duration, setCurrentTime]
-  );
+  function seekTo(clientX: number) {
+    const rect = rulerRef.current?.getBoundingClientRect();
+    if (!rect?.width) return;
+    setCurrentTime(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration);
+  }
 
-  function handleRulerMouseDown(e: React.MouseEvent<HTMLDivElement>) {
+  function handleScrubStart(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
     e.preventDefault();
-    const wasPlaying = playing;
-    if (wasPlaying) setPlaying(false);
-    seekTo(e);
-    const handleMove = (ev: MouseEvent) => {
-      const ruler = rulerRef.current;
-      if (!ruler) return;
-      const rect = ruler.getBoundingClientRect();
-      const x = ev.clientX - rect.left;
-      const pct = Math.max(0, Math.min(1, x / rect.width));
-      setCurrentTime(pct * duration);
-    };
-    const handleUp = () => {
-      document.removeEventListener("mousemove", handleMove);
-      document.removeEventListener("mouseup", handleUp);
-      if (wasPlaying) setPlaying(true);
-    };
-    document.addEventListener("mousemove", handleMove);
-    document.addEventListener("mouseup", handleUp);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    resumeRef.current = playing;
+    if (playing) setPlaying(false);
+    seekTo(e.clientX);
+  }
+
+  function handleScrubEnd() {
+    if (resumeRef.current) setPlaying(true);
+    resumeRef.current = null;
   }
 
   function handleSkipBack() {
@@ -94,35 +167,6 @@ export function Timeline() {
     setCurrentTime(duration);
     setPlaying(false);
   }
-
-  useEffect(() => {
-    if (!dragging) return;
-    const ruler = rulerRef.current;
-    if (!ruler) return;
-
-    const handleMove = (e: MouseEvent) => {
-      const rect = ruler.getBoundingClientRect();
-      const deltaX = e.clientX - dragging.startX;
-      const deltaPct = deltaX / rect.width;
-      const deltaTime = deltaPct * duration;
-
-      if (dragging.edge === "start") {
-        const newStart = Math.max(0, Math.min(dragging.origEnd ?? duration, dragging.origStart + deltaTime));
-        updateEffect(dragging.id, { timeline: { start: Math.round(newStart * 10) / 10, end: dragging.origEnd, mode: "continuous" } });
-      } else if (dragging.edge === "end") {
-        const newEnd = Math.max(dragging.origStart, Math.min(duration, (dragging.origEnd ?? duration) + deltaTime));
-        updateEffect(dragging.id, { timeline: { start: dragging.origStart, end: Math.round(newEnd * 10) / 10, mode: "continuous" } });
-      }
-    };
-
-    const handleUp = () => setDragging(null);
-    document.addEventListener("mousemove", handleMove);
-    document.addEventListener("mouseup", handleUp);
-    return () => {
-      document.removeEventListener("mousemove", handleMove);
-      document.removeEventListener("mouseup", handleUp);
-    };
-  }, [dragging, duration, updateEffect]);
 
   return (
     <div className="timeline" role="region" aria-label="Timeline">
@@ -147,43 +191,30 @@ export function Timeline() {
           <SkipForwardIcon size={14} weight="fill" />
         </button>
         <span className="toolbar-sep">|</span>
-        <span className="timeline-time" ref={timeDisplayRef}>
-          {formatTime(currentTime)} / {formatTime(duration)}
-        </span>
+        <span className="timeline-time" ref={timeDisplayRef} />
         <div className="toolbar-spacer" />
-        <span className="timeline-setting">
-          <label className="timeline-setting-label">Duration</label>
-          <input
-            type="number"
-            className="timeline-setting-input"
-            aria-label="Duration in seconds"
-            value={scene.playback.duration}
-            min={1}
-            max={120}
-            step={1}
-            onChange={(e) => updatePlayback({ duration: Math.max(1, Number(e.target.value) || 10) })}
-          />
-          <span className="timeline-setting-unit">s</span>
-        </span>
-        <span className="timeline-setting">
-          <label className="timeline-setting-label">FPS</label>
-          <input
-            type="number"
-            className="timeline-setting-input"
-            aria-label="Frames per second"
-            value={scene.playback.fps}
-            min={1}
-            max={120}
-            step={1}
-            onChange={(e) => updatePlayback({ fps: Math.max(1, Math.min(120, Number(e.target.value) || 30)) })}
-          />
-        </span>
-        <button className="timeline-btn" onClick={toggleTimeline} title={timelineCollapsed ? "Expand timeline" : "Collapse timeline"}>
-          {timelineCollapsed ? <CaretUpIcon size={14} /> : <CaretDownIcon size={14} />}
+        <NumberSetting
+          label="Duration" name="Duration in seconds" unit="s" min={1} max={120}
+          value={duration}
+          onCommit={(n) => updatePlayback({ duration: n })}
+        />
+        <NumberSetting
+          label="FPS" name="Frames per second" min={1} max={120}
+          value={scene.playback.fps}
+          onCommit={(n) => updatePlayback({ fps: Math.round(n) })}
+        />
+        <button
+          className="timeline-btn timeline-btn-collapse"
+          onClick={compact ? () => setCompactPanel(showTracks ? null : "timeline") : toggleTimeline}
+          title={showTracks ? "Collapse timeline" : "Expand timeline"}
+          aria-label={showTracks ? "Collapse timeline" : "Expand timeline"}
+          aria-expanded={showTracks}
+        >
+          {showTracks ? <CaretDownIcon size={14} /> : <CaretUpIcon size={14} />}
         </button>
       </div>
 
-      {!timelineCollapsed && <div className="timeline-tracks">
+      {showTracks && <div className="timeline-tracks">
         <div className="timeline-labels">
           {scene.effects.length === 0 && (
             <div className="timeline-label timeline-label--disabled" style={{ fontStyle: "italic" }}>
@@ -203,11 +234,17 @@ export function Timeline() {
           })}
         </div>
 
-        <div className="timeline-bars" ref={rulerRef} onMouseDown={handleRulerMouseDown}>
+        <div
+          className="timeline-bars"
+          ref={rulerRef}
+          onPointerDown={handleScrubStart}
+          onPointerMove={(e) => { if (resumeRef.current !== null) seekTo(e.clientX); }}
+          onLostPointerCapture={(e) => { if (e.target === e.currentTarget) handleScrubEnd(); }}
+        >
           {/* Ruler ticks */}
           <div className="timeline-ruler">
-            {ticks.map((t) => (
-              <span key={t} className="timeline-tick">
+            {timelineTicks(duration).map((t) => (
+              <span key={t} className="timeline-tick" style={{ left: `${(t / duration) * 100}%` }}>
                 {t}s
               </span>
             ))}
@@ -217,7 +254,6 @@ export function Timeline() {
           <div
             ref={playheadRef}
             className="timeline-playhead"
-            style={{ left: `${playheadPercent}%` }}
           >
             <div className="timeline-playhead-head" />
             <div className="timeline-playhead-line" />
@@ -225,64 +261,18 @@ export function Timeline() {
 
           {/* Effect bars */}
           {scene.effects.map((fx) => {
-            const startPct = (fx.timeline.start / duration) * 100;
-            const endPct = fx.timeline.end ? (fx.timeline.end / duration) * 100 : 100;
-            const widthPct = endPct - startPct;
-
-            const NUDGE = 0.5; // seconds per arrow key press
-            const meta = EFFECT_LABELS[fx.type];
+            // A shorter duration can leave an effect starting or ending past it
+            const startPct = Math.min(100, (fx.timeline.start / duration) * 100);
+            const endPct = Math.min(100, ((fx.timeline.end ?? duration) / duration) * 100);
+            const handleProps = { fx, duration, trackWidth: () => rulerRef.current?.clientWidth || 1 };
             return (
               <div key={fx.id} className="timeline-bar">
                 <div
                   className={`timeline-bar-fill ${!fx.enabled ? "timeline-bar-fill--disabled" : ""}`}
-                  style={{ width: `${widthPct}%`, marginLeft: `${startPct}%` }}
+                  style={{ width: `${Math.max(0, endPct - startPct)}%`, marginLeft: `${startPct}%` }}
                 >
-                  <div
-                    className="timeline-bar-handle timeline-bar-handle--start"
-                    tabIndex={0}
-                    role="slider"
-                    aria-label={`${meta.label} start time`}
-                    aria-valuemin={0}
-                    aria-valuemax={fx.timeline.end ?? duration}
-                    aria-valuenow={Math.round(fx.timeline.start * 10) / 10}
-                    aria-valuetext={`${fx.timeline.start.toFixed(1)}s`}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                        e.preventDefault();
-                        const delta = e.key === "ArrowRight" ? NUDGE : -NUDGE;
-                        const newStart = Math.max(0, Math.min(fx.timeline.end ?? duration, fx.timeline.start + delta));
-                        updateEffect(fx.id, { timeline: { start: Math.round(newStart * 10) / 10, end: fx.timeline.end, mode: "continuous" } });
-                      }
-                    }}
-                    onMouseDown={(e) => {
-                      e.stopPropagation();
-                      const startX = e.clientX;
-                      setDragging({ id: fx.id, edge: "start", startX, origStart: fx.timeline.start, origEnd: fx.timeline.end });
-                    }}
-                  />
-                  <div
-                    className="timeline-bar-handle timeline-bar-handle--end"
-                    tabIndex={0}
-                    role="slider"
-                    aria-label={`${meta.label} end time`}
-                    aria-valuemin={fx.timeline.start}
-                    aria-valuemax={duration}
-                    aria-valuenow={Math.round((fx.timeline.end ?? duration) * 10) / 10}
-                    aria-valuetext={`${(fx.timeline.end ?? duration).toFixed(1)}s`}
-                    onKeyDown={(e) => {
-                      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                        e.preventDefault();
-                        const delta = e.key === "ArrowRight" ? NUDGE : -NUDGE;
-                        const newEnd = Math.max(fx.timeline.start, Math.min(duration, (fx.timeline.end ?? duration) + delta));
-                        updateEffect(fx.id, { timeline: { start: fx.timeline.start, end: Math.round(newEnd * 10) / 10, mode: "continuous" } });
-                      }
-                    }}
-                    onMouseDown={(e) => {
-                      e.stopPropagation();
-                      const startX = e.clientX;
-                      setDragging({ id: fx.id, edge: "end", startX, origStart: fx.timeline.start, origEnd: fx.timeline.end });
-                    }}
-                  />
+                  <TrimHandle edge="start" {...handleProps} />
+                  <TrimHandle edge="end" {...handleProps} />
                 </div>
               </div>
             );

@@ -1,0 +1,382 @@
+/* ---- Viewport ---- */
+.viewport {
+  background: var(--bg-base);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewport-info {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Sits on the artwork, so it stays dark (with light text) in both themes */
+  --text-muted: rgba(255, 255, 255, 0.72);
+  --text-dim: rgba(255, 255, 255, 0.72);
+  --text-bright: #fff;
+  --border: rgba(255, 255, 255, 0.22);
+  --hover-bg: rgba(255, 255, 255, 0.12);
+  background: rgba(26, 26, 31, 0.72);
+  padding: 5px 12px 5px 5px;
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  font-size: 10px;
+  color: var(--text-muted);
+  font-family: var(--font-mono, 'SFMono-Regular'), 'SFMono-Regular', Consolas, monospace;
+  z-index: 5;
+  white-space: nowrap;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+}
+
+.viewport-info > span {
+  white-space: nowrap;
+}
+
+.viewport-info-sep {
+  color: var(--text-muted);
+  opacity: 0.2;
+}
+
+.viewport-info-details {
+  display: contents;
+}
+
+/* Canvas layers inside viewport */
+.viewport-canvas {
+  position: relative;
+  overflow: hidden;
+  touch-action: none; /* one finger paints or pans, two pinch */
+  /* Create an explicit stacking + isolation context so mix-blend-mode on child
+     layers blends within this container, not across the whole document. Without
+     this, the browser synthesizes a backdrop through the transformed ancestor
+     and can clip blended children unexpectedly. */
+  isolation: isolate;
+}
+
+.viewport-canvas .hero-bg,
+.viewport-canvas .ascii-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.viewport-canvas .hero-bg {
+  background-size: 100% 100%;
+  background-position: center;
+}
+
+.viewport-canvas .ascii-overlay {
+  margin: 0;
+  padding: 0;
+  /* No overflow:hidden — glyph ink with tight line-height extends beyond the line box,
+     and mix-blend-mode creates an isolation layer that would clip the overflow.
+     The parent .viewport-canvas already has overflow:hidden to clip anything escaping. */
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+  font-family: var(--font-mono), 'JetBrains Mono', SFMono-Regular, Consolas, monospace;
+  font-weight: 700;
+  font-variant-ligatures: none;
+  /* mix-blend-mode and color are set inline via JS so they update without React re-renders */
+}
+
+.viewport-canvas .ascii-overlay {
+  text-shadow:
+    0 0 8px rgba(255, 255, 255, 0.04),
+    0 0 16px rgba(140, 180, 255, 0.03);
+}
+
+/* Drop overlay */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(10, 10, 14, 0.85);
+  border: 2px dashed var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  animation: drop-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes drop-pulse {
+  from { border-color: rgba(125, 239, 160, 0.4); }
+  to { border-color: rgba(125, 239, 160, 0.8); }
+}
+
+.drop-overlay-text {
+  font-size: 14px;
+  color: var(--accent);
+  opacity: 0.8;
+}
+
+/* ---- Upload overlay ---- */
+.upload-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  z-index: 10;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.upload-overlay:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.upload-overlay-icon {
+  font-size: 48px;
+  opacity: 0.3;
+  color: var(--text);
+}
+
+.upload-overlay-text {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  padding: 4px 8px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.touch-only { display: none; }
+@media (hover: none) {
+  .touch-only { display: inline; }
+  .hover-only { display: none; }
+}
+
+/* ---- Perf HUD ---- */
+.perf-hud-wrap {
+  --perf-control-size: 30px;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+  display: flex;
+  pointer-events: none;
+}
+
+.perf-hud {
+  min-height: var(--perf-control-size);
+  display: inline-flex;
+  align-items: center;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.perf-panel-clip {
+  min-width: 0;
+  max-width: 32rem;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  transition: max-width 180ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.perf-hud[data-open="false"] .perf-panel-clip {
+  max-width: 0;
+}
+
+.perf-hud[data-open="false"] .perf-overlay {
+  opacity: 0;
+  transform: translateX(8px);
+}
+
+.perf-toggle-btn {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text-dim);
+  cursor: pointer;
+  width: var(--perf-control-size);
+  height: var(--perf-control-size);
+  padding: 6px;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 var(--perf-control-size);
+  align-items: center;
+  justify-content: center;
+  transition: color 120ms ease, background 120ms ease, transform 160ms cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 160ms ease;
+  font: 11px/1.4 var(--font-jb-mono), SFMono-Regular, Consolas, monospace;
+  line-height: 0;
+}
+
+.perf-hud--chip {
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(18, 18, 22, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(12px);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.gl-toggle-btn {
+  appearance: none;
+  cursor: pointer;
+  font: 700 9px/16px 'SFMono-Regular', Consolas, monospace;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border, #333);
+  border-radius: 9px;
+  padding: 0 9px;
+  height: 18px;
+  align-self: center;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.gl-toggle-btn:hover {
+  color: var(--text-bright);
+}
+.gl-toggle-btn[aria-pressed="true"] {
+  color: #7defa0;
+  border-color: rgba(125, 239, 160, 0.55);
+  background: rgba(125, 239, 160, 0.12);
+}
+
+.perf-hud--chip .perf-toggle-btn {
+  width: var(--perf-control-size);
+  height: var(--perf-control-size);
+  flex-basis: var(--perf-control-size);
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+
+.perf-hud--chip .perf-toggle-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text-bright);
+}
+
+.perf-hud--chip[data-open="true"] {
+  border-color: rgba(125, 239, 160, 0.22);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(125, 239, 160, 0.05);
+}
+
+.perf-hud--chip[data-open="true"] .perf-toggle-btn {
+  color: var(--accent);
+  background: rgba(125, 239, 160, 0.12);
+  transform: scale(1.03);
+}
+
+.perf-hud--chip .perf-overlay {
+  padding-left: 6px;
+  padding-right: 14px;
+}
+
+/* Brush circle overlay — follows mouse, no CSS cursor size limit */
+.brush-circle {
+  position: fixed;
+  pointer-events: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9999;
+  display: none;
+  mix-blend-mode: difference;
+}
+
+.zoom-btn {
+  position: relative;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  aspect-ratio: 1 / 1;
+}
+@media (pointer: coarse) {
+  .zoom-btn::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
+}
+.zoom-btn:hover {
+  background: var(--hover-bg);
+}
+
+/* ML mask tools */
+.mask-hint {
+  margin: 10px 0 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.mask-clear-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.segment-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.segment-status-bar {
+  height: 2px;
+  background: var(--border);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.segment-status-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s;
+}
+
+.segment-status-bar[data-indeterminate="true"] > div {
+  animation: segment-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes segment-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+.object-point {
+  position: absolute;
+  z-index: 6;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.object-point--include { background: var(--accent); }
+.object-point--exclude { background: var(--danger); }
