@@ -1,3 +1,4 @@
+import type { OutputFormat } from "mediabunny";
 import type { SceneData } from "../scene";
 import type { Mask } from "../mask";
 import type { GridInfo, MaskGrid } from "../effects/types";
@@ -590,7 +591,7 @@ export async function exportWebM(
     WebMOutputFormat,
   } = await import("mediabunny");
 
-  let outputFormat = new WebMOutputFormat();
+  let outputFormat: OutputFormat = new WebMOutputFormat();
   // VP8/VP9 carry alpha as side data; only WebM/Matroska stores it. Transparent
   // exports therefore stay on VP8/VP9 with no MP4 fallback.
   let codec = await getFirstEncodableVideoCodec(

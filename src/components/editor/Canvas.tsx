@@ -3,6 +3,7 @@
 import { useRef, useEffect, useLayoutEffect, useCallback, useState } from "react";
 import { useEditorStore, animationTime } from "@/lib/store";
 import { openImageFile } from "@/lib/open-image";
+import { useClientValue } from "@/lib/use-client-value";
 import type { IncrementalMaskGrid, MaskDirtyRect } from "@/engine/mask";
 import { measureGrid, imageToAscii, sampleImageField, sampleMeanColor, asciiConfigFromScene, gridSampleRect } from "@/engine/ascii";
 import { BaseLayer, feedEffects } from "@/engine/base-layer";
@@ -32,6 +33,8 @@ const CONVERSION_KEYS = [
   "ramp", "gamma", "brightness", "contrast", "invert", "autoContrast",
   "edges", "edgeThreshold", "dither", "supersample", "emptyThreshold",
 ] as const;
+
+const readGlOffInUrl = () => new URLSearchParams(window.location.search).get("gl") === "0";
 
 export function Canvas() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -76,10 +79,9 @@ export function Canvas() {
   // WebGL2 is the default renderer; it falls back to 2D automatically if the
   // context can't be created (see the GL lifecycle effect below). ?gl=0 forces
   // the 2D path, and the HUD button flips between them live.
-  const [useGl, setUseGl] = useState(true);
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("gl") === "0") setUseGl(false);
-  }, []);
+  const glOffInUrl = useClientValue(readGlOffInUrl, false);
+  const [glChoice, setGlChoice] = useState<boolean | null>(null);
+  const useGl = glChoice ?? !glOffInUrl;
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const effectsRef = useRef<ActiveEffect[]>([]);
@@ -326,7 +328,7 @@ export function Canvas() {
         glRendererRef.current = new mod.GlSceneRenderer(canvas!);
       } catch (err) {
         console.warn("[txtfx] WebGL2 unavailable, staying on 2D renderer:", err);
-        setUseGl(false);
+        setGlChoice(false);
         return;
       }
       if (cancelled) {
@@ -870,7 +872,7 @@ export function Canvas() {
       )}
 
       {imageUrl && (
-        <ViewportInfo imgSize={imgSize} grid={grid} useGl={useGl} onToggleGl={() => setUseGl((v) => !v)} />
+        <ViewportInfo imgSize={imgSize} grid={grid} useGl={useGl} onToggleGl={() => setGlChoice(!useGl)} />
       )}
       <PerfHud textRef={perfTextRef} />
       {isBrush && (

@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { copyText } from "@/lib/copy-text";
+import { useIsMac } from "@/lib/use-client-value";
 import { animationTime, resetHistory, useEditorStore } from "@/lib/store";
 import { openImageFile } from "@/lib/open-image";
 import { exportStandaloneHTML } from "@/engine/export/html";
@@ -90,11 +91,7 @@ export function Toolbar() {
     if (stored) return stored === "light";
     return window.matchMedia("(prefers-color-scheme: light)").matches;
   });
-  const [modKey, setModKey] = useState("Ctrl");
-  useEffect(() => {
-    const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-    setModKey(isMac ? "⌘" : "Ctrl");
-  }, []);
+  const modKey = useIsMac() ? "⌘" : "Ctrl";
 
   function toggleTheme() {
     const next = !lightMode;

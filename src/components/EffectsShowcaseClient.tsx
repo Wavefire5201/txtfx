@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ArrowRightIcon, GithubLogoIcon } from "@phosphor-icons/react";
 import {
   SHOWCASE_CATEGORIES,
@@ -74,7 +74,7 @@ export function EffectsShowcaseClient() {
   const observer = useRef<IntersectionObserver | null>(null);
   const rootLookup = useRef<Map<Element, CardRuntime>>(new Map());
 
-  const register = useRef(
+  const register = useCallback(
     (id: string, els: { baseEl: HTMLPreElement; fxEl: HTMLPreElement; root: HTMLElement }) => {
       const def = SHOWCASE_EFFECTS.find((e) => e.id === id);
       if (!def || runtimes.current.has(id)) return;
@@ -92,7 +92,8 @@ export function EffectsShowcaseClient() {
       rt.baseEl.textContent = base;
       rt.fxEl.textContent = fx;
     },
-  ).current;
+    [],
+  );
 
   useEffect(() => {
     observer.current = new IntersectionObserver(
