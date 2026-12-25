@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
+import { copyText } from "@/lib/copy-text";
 import { animationTime, resetHistory, useEditorStore } from "@/lib/store";
 import { openImageFile } from "@/lib/open-image";
 import { exportStandaloneHTML } from "@/engine/export/html";
@@ -185,12 +186,10 @@ export function Toolbar() {
     setExportOpen(false);
     await new Promise(r => setTimeout(r, 0));
     const snippet = exportEmbedSnippet(getExportScene());
-    navigator.clipboard.writeText(snippet).then(() => {
-      toast("Embed snippet copied to clipboard");
-    }).catch(() => {
-      toast("Could not copy to clipboard", "warning");
-    });
+    const copied = await copyText(snippet);
     setExporting(false);
+    if (copied) toast("Embed snippet copied to clipboard");
+    else toast("Could not copy to clipboard", "warning");
   }
 
   function cancelExport() {
@@ -341,7 +340,7 @@ export function Toolbar() {
         toast("Export cancelled");
       } else if ((err as Error).message !== "Missing image") {
         console.error("WebM export failed:", err);
-        toast("Video export failed", "warning");
+        toast(window.isSecureContext ? "Video export failed" : "Video export needs HTTPS. GIF and APNG work here.", "warning");
       }
     } finally {
       endExport();
@@ -469,10 +468,9 @@ export function Toolbar() {
       }
       const { id } = await res.json();
       const url = `${window.location.origin}/s/${id}`;
-      try {
-        await navigator.clipboard.writeText(url);
+      if (await copyText(url)) {
         toast("Share link copied to clipboard");
-      } catch {
+      } else {
         // Safari only allows clipboard writes right after a tap, and the upload
         // outlasts that. The link exists, so hand it over instead of failing.
         window.prompt("Your share link", url);
