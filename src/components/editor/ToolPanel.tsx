@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import * as Slider from "@radix-ui/react-slider";
 import { pushMaskHistory, useEditorStore } from "@/lib/store";
 import { useCompactLayout } from "@/lib/use-compact-layout";
+import { useIsMac } from "@/lib/use-client-value";
 import {
   CursorIcon,
   PaintBrushIcon,
@@ -39,14 +40,10 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   return img.decode().then(() => img);
 }
 
-const noopSubscribe = () => () => {};
-const isMacSnapshot = () => /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-
 export function ToolPanel() {
   const [clearMaskOpen, setClearMaskOpen] = useState(false);
   const [subjectConfirm, setSubjectConfirm] = useState<number | null>(null); // download MB
-  // Client-only constant; server snapshot is false so hydration stays consistent.
-  const isMac = useSyncExternalStore(noopSubscribe, isMacSnapshot, () => false);
+  const isMac = useIsMac();
   const ModKey = isMac ? <CommandIcon size={10} weight="bold" /> : <ControlIcon size={10} weight="bold" />;
   const ShiftKey = <ArrowFatUpIcon size={10} weight="bold" />;
   const activeTool = useEditorStore((s) => s.activeTool);
