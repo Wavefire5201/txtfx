@@ -121,4 +121,17 @@ describe("loading scenes", () => {
     expect(scene.ascii.boil).toBeUndefined();
     expect(scene.ascii.dither).toBeUndefined();
   });
+
+  it("replaces ascii values of the wrong type", () => {
+    const defaults = createDefaultScene().ascii;
+    const { ascii } = normalizeScene({
+      ascii: { fontSize: 5, ramp: null, lineHeight: "x", opacity: NaN, gamma: "2", boil: Infinity, edges: 1, color: "#fff" },
+    } as never);
+    expect(ascii).toMatchObject({
+      fontSize: defaults.fontSize, ramp: defaults.ramp, lineHeight: defaults.lineHeight, opacity: defaults.opacity, color: "#fff",
+    });
+    expect(ascii).not.toHaveProperty("gamma");
+    expect(ascii).not.toHaveProperty("boil");
+    expect(ascii).not.toHaveProperty("edges");
+  });
 });

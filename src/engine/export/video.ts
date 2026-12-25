@@ -6,7 +6,7 @@ import { BaseLayer, codesToLines, feedEffects, isBaseAnimated } from "../base-la
 import { compositeFrame, fastForwardEffects, type ActiveEffect } from "../renderer";
 import { createEffect } from "../effects";
 import { getGlowSprite } from "../glow-cache";
-import { ADVANCE_MEASURE_PX, glowScaleFor, parseFontSize } from "../font-size";
+import { ADVANCE_MEASURE_PX, cellSize, glowScaleFor, parseFontSize } from "../font-size";
 import {
   createAnyCanvas,
   get2d,
@@ -96,10 +96,7 @@ export function measureCharDimensions(
   const cx = get2d(createAnyCanvas(1, 1));
   cx.font = `700 ${ADVANCE_MEASURE_PX}px ${fontFamily}`;
   const advance = cx.measureText("X".repeat(20)).width / 20 / ADVANCE_MEASURE_PX;
-  return {
-    charW: calculateCharAdvance(advance * fontSize, letterSpacing, fontSize),
-    charH: fontSize * lineHeight,
-  };
+  return cellSize(fontSize, calculateCharAdvance(advance * fontSize, letterSpacing, fontSize), fontSize * lineHeight);
 }
 
 function drawImageCover(

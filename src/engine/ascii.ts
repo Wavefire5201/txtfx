@@ -1,5 +1,5 @@
 import type { GridInfo, ImageField } from "./effects/types";
-import { ADVANCE_MEASURE_PX, glowScaleFor, parseFontSize } from "./font-size";
+import { ADVANCE_MEASURE_PX, cellSize, glowScaleFor, parseFontSize } from "./font-size";
 import { createAnyCanvas, get2d, getImageSize, normalizeToCanvasSource, type ImageLike } from "./canvas-util";
 
 const DEFAULT_RAMP = " .`,:;cbaO0%#@";
@@ -123,10 +123,9 @@ export function measureGrid(container: HTMLElement, sceneFontSize: string): Grid
   span.textContent = "X".repeat(20);
   container.appendChild(span);
   const advance = parseFloat(getComputedStyle(span).width) / 20 / ADVANCE_MEASURE_PX;
-  const charW = advance * fontSize + (parseFloat(style.letterSpacing) || 0);
   container.removeChild(span);
 
-  const charH = lineHeight;
+  const { charW, charH } = cellSize(fontSize, advance * fontSize + (parseFloat(style.letterSpacing) || 0), lineHeight);
   const innerW = width - padLeft - padRight;
   const innerH = height - padTop - padBottom;
   const cols = Math.floor(innerW / charW);

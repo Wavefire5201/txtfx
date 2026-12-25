@@ -25,6 +25,28 @@ function finite(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+const OPTIONAL_ASCII = {
+  gamma: "number", brightness: "number", contrast: "number", edgeThreshold: "number", dither: "number",
+  supersample: "number", boil: "number", emptyThreshold: "number", rippleAmount: "number",
+  invert: "boolean", autoContrast: "boolean", edges: "boolean",
+} as const satisfies { [K in keyof SceneData["ascii"]]?: "number" | "boolean" };
+
+/** Keeps known settings of the right type; required ones fall back to their default. */
+function normalizeAscii(raw: unknown, defaults: SceneData["ascii"]): SceneData["ascii"] {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const usable = (value: unknown, type: string) =>
+    typeof value === type && (type !== "number" || Number.isFinite(value));
+  const { ramp, fontSize, fontFamily, lineHeight, letterSpacing, blendMode, opacity, color } = defaults;
+  const ascii: Record<string, unknown> = { ramp, fontSize, fontFamily, lineHeight, letterSpacing, blendMode, opacity, color };
+  for (const key of Object.keys(ascii)) {
+    if (usable(input[key], typeof ascii[key])) ascii[key] = input[key];
+  }
+  for (const [key, type] of Object.entries(OPTIONAL_ASCII)) {
+    if (usable(input[key], type)) ascii[key] = input[key];
+  }
+  return ascii as unknown as SceneData["ascii"];
+}
+
 /**
  * Makes any scene-shaped object safe to load: fills in missing sections,
  * migrates legacy fields, drops effects this version doesn't know (they would
@@ -35,7 +57,6 @@ function finite(value: unknown, fallback: number): number {
  */
 export function normalizeScene(raw: RawScene): SceneData {
   const defaults = createDefaultScene();
-  const { ramp, fontSize, fontFamily, lineHeight, letterSpacing, blendMode, opacity, color } = defaults.ascii;
   const duration = finite(raw.playback?.duration, defaults.playback.duration);
 
   const effects: EffectConfig[] = [];
@@ -64,7 +85,7 @@ export function normalizeScene(raw: RawScene): SceneData {
     ...raw,
     version: raw.version ?? defaults.version,
     image: { ...defaults.image, ...raw.image },
-    ascii: { ramp, fontSize, fontFamily, lineHeight, letterSpacing, blendMode, opacity, color, ...raw.ascii },
+    ascii: normalizeAscii(raw.ascii, defaults.ascii),
     mask: { ...defaults.mask, ...raw.mask },
     effects,
     playback: {
