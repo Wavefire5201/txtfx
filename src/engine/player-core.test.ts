@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createPlayerLoop, PlaybackClock, debounce, shouldRun, type FrameScheduler } from "./player-core";
+import { createPlayerLoop, FramePacer, PlaybackClock, debounce, shouldRun, type FrameScheduler } from "./player-core";
 
 /** Deterministic scheduler: frames run only when pump() is called. */
 function makeScheduler() {
@@ -125,5 +125,33 @@ describe("shouldRun", () => {
     expect(shouldRun(false, true)).toBe(false);
     expect(shouldRun(true, false)).toBe(false);
     expect(shouldRun(false, false)).toBe(false);
+  });
+});
+
+describe("FramePacer", () => {
+  /** Frames drawn in one second of a display refreshing at `hz` with timer jitter. */
+  function framesPerSecond(fps: number, hz: number): number {
+    const pacer = new FramePacer(fps);
+    let drawn = 0;
+    for (let i = 0; i < hz * 4; i++) {
+      const jitter = i % 2 === 0 ? 0.4 : -0.4;
+      if (pacer.due(1000 + (i * 1000) / hz + jitter)) drawn++;
+    }
+    return drawn / 4;
+  }
+
+  it.each([[30, 60], [60, 60], [24, 60], [30, 144], [60, 144]])("averages %i fps on a %i Hz display", (fps, hz) => {
+    expect(Math.abs(framesPerSecond(fps, hz) - fps)).toBeLessThanOrEqual(1);
+  });
+
+  it("draws every refresh when uncapped", () => {
+    expect(framesPerSecond(0, 60)).toBe(60);
+  });
+
+  it("resyncs after a stall instead of bursting to catch up", () => {
+    const pacer = new FramePacer(30);
+    expect(pacer.due(0)).toBe(true);
+    expect(pacer.due(5000)).toBe(true);
+    expect(pacer.due(5010)).toBe(false);
   });
 });

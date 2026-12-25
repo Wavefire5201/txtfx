@@ -2,9 +2,10 @@
  * WebGL2 instanced scene renderer — one canvas replaces the layered DOM
  * (backdrop image, base ASCII <pre>, effect glyphs, glow sprites).
  *
- * Per frame: rebuild three small instance arrays straight from the
- * compositor's SoA buffers (CPU cost ~tens of microseconds), upload, and
- * issue 4 draws: backdrop quad, base glyphs, glow quads, effect glyphs.
+ * Per frame: rebuild the effect and glow instance arrays straight from the
+ * compositor's SoA buffers, upload, and issue 4 draws: backdrop quad, base
+ * glyphs, glow quads, effect glyphs. The base glyphs (one instance per cell,
+ * the bulk of the data) stay on the GPU until the picture actually changes.
  *
  * Known approximations vs the Canvas2D path (documented, gated by tests):
  * - base-text shadowBlur halo (alpha 0.04) is omitted
@@ -13,7 +14,7 @@
  */
 import type { GridInfo } from "../effects/types";
 import type { CompositeBuffers } from "../renderer";
-import { getImageSize, type ImageLike } from "../canvas-util";
+import { createAnyCanvas, get2d, getImageSize, type ImageLike } from "../canvas-util";
 import { GlyphAtlas, type AtlasFont } from "./atlas";
 import {
   QUAD_VERT_CORNERS,
@@ -40,23 +41,15 @@ export interface GlFrame {
   grid: GridInfo;
   /** Per-cell base glyph code points, 0 = blank. */
   baseCodes: Uint32Array;
+  /**
+   * Content version of `baseCodes` (see BaseLayer.version). When it matches the
+   * previous frame's, the uploaded base glyphs are reused. Omit to rebuild
+   * every frame.
+   */
+  baseVersion?: number;
   composite: CompositeBuffers;
   /** When false, effect glyphs + glow are skipped (layer toggle). Default true. */
   showEffects?: boolean;
-}
-
-/** Converts base text into a per-cell code-point grid (spaces -> 0). */
-export function textToCodes(baseText: string, cols: number, rows: number): Uint32Array {
-  const codes = new Uint32Array(cols * rows);
-  const lines = baseText.split("\n");
-  for (let r = 0; r < rows; r++) {
-    const line = lines[r] || "";
-    for (let c = 0; c < cols && c < line.length; c++) {
-      const code = line.codePointAt(c)!;
-      codes[r * cols + c] = code === 0x20 ? 0 : code;
-    }
-  }
-  return codes;
 }
 
 const U32_PER_INSTANCE = 3;
@@ -102,11 +95,15 @@ export class GlSceneRenderer {
   private cornerBuffer!: WebGLBuffer;
   private backdropP!: ProgramBundle;
   private glyphP!: ProgramBundle;
+  /** Same program as glyphP with its own instance buffer, so base glyphs persist across frames. */
+  private baseP!: ProgramBundle;
   private glowP!: ProgramBundle;
   private baseInst = new InstanceArray();
   private fxInst = new InstanceArray();
   private glowInst = new InstanceArray();
   private contextLost = false;
+  /** What the uploaded base instances were built from; null = must rebuild. */
+  private baseKey: { codes: Uint32Array; version: number; cols: number; rgba: number; generation: number } | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement | OffscreenCanvas) {
     const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
@@ -144,8 +141,10 @@ export class GlSceneRenderer {
       ["uUvRect", "uImage", "uCanvas", "uHasImage", "uBackdropMix", "uTint"], false);
     this.glyphP = this.makeBundle(GLYPH_VERT, GLYPH_FRAG,
       ["uCell", "uPad", "uCanvas", "uQuad", "uInkPad", "uSlotGrid", "uCellUv", "uAtlas"], true);
+    this.baseP = { ...this.glyphP, ...this.makeInstancedVao() };
     this.glowP = this.makeBundle(GLOW_VERT, GLOW_FRAG,
       ["uCell", "uPad", "uCanvas"], true);
+    this.baseKey = null;
     this.atlas = null; // re-created lazily (textures died with the old context)
     this.backdrop = null;
   }
@@ -153,27 +152,37 @@ export class GlSceneRenderer {
   private makeBundle(vert: string, frag: string, uniformNames: string[], instanced: boolean): ProgramBundle {
     const { gl } = this;
     const program = compileProgram(gl, vert, frag);
+    const { vao, instanceBuffer } = instanced ? this.makeInstancedVao() : { vao: this.makeQuadVao(), instanceBuffer: undefined };
+    gl.bindVertexArray(null);
+
+    const uniforms: Record<string, WebGLUniformLocation | null> = {};
+    for (const name of uniformNames) uniforms[name] = gl.getUniformLocation(program, name);
+    return { program, vao, uniforms, instanceBuffer };
+  }
+
+  /** Quad-corner VAO, left bound so callers can add attributes. */
+  private makeQuadVao(): WebGLVertexArrayObject {
+    const { gl } = this;
     const vao = gl.createVertexArray();
     if (!vao) throw new Error("gl: vao alloc failed");
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    return vao;
+  }
 
-    let instanceBuffer: WebGLBuffer | undefined;
-    if (instanced) {
-      instanceBuffer = gl.createBuffer() ?? undefined;
-      if (!instanceBuffer) throw new Error("gl: buffer alloc failed");
-      gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribIPointer(1, 3, gl.UNSIGNED_INT, 0, 0);
-      gl.vertexAttribDivisor(1, 1);
-    }
+  private makeInstancedVao(): { vao: WebGLVertexArrayObject; instanceBuffer: WebGLBuffer } {
+    const { gl } = this;
+    const vao = this.makeQuadVao();
+    const instanceBuffer = gl.createBuffer();
+    if (!instanceBuffer) throw new Error("gl: buffer alloc failed");
+    gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 3, gl.UNSIGNED_INT, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
-
-    const uniforms: Record<string, WebGLUniformLocation | null> = {};
-    for (const name of uniformNames) uniforms[name] = gl.getUniformLocation(program, name);
-    return { program, vao, uniforms, instanceBuffer };
+    return { vao, instanceBuffer };
   }
 
   setViewport(cssW: number, cssH: number, dpr: number): void {
@@ -219,12 +228,27 @@ export class GlSceneRenderer {
     const texture = this.backdrop?.texture ?? gl.createTexture();
     if (!texture) throw new Error("gl: backdrop texture alloc failed");
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source as TexImageSource);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.fitTexture(source, width, height) as TexImageSource);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.backdrop = { texture, width, height };
+  }
+
+  /**
+   * Shrinks sources beyond the GPU's texture limit (4096 px on many phones);
+   * uploading them as is fails and leaves the backdrop black.
+   */
+  private fitTexture(source: ImageLike, width: number, height: number): ImageLike {
+    const max = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number;
+    const longest = Math.max(width, height);
+    if (!max || longest <= max) return source;
+    const w = Math.max(1, Math.floor((width * max) / longest));
+    const h = Math.max(1, Math.floor((height * max) / longest));
+    const canvas = createAnyCanvas(w, h);
+    get2d(canvas).drawImage(source, 0, 0, w, h);
+    return canvas;
   }
 
   setSceneOptions(options: GlSceneOptions): void {
@@ -234,50 +258,12 @@ export class GlSceneRenderer {
   renderFrame(frame: GlFrame): void {
     if (this.isContextLost() || !this.atlas) return;
     const { gl, atlas } = this;
-    const { grid, baseCodes, composite } = frame;
-    const { cols, rows } = grid;
-    const total = cols * rows;
-    const { cellCodes, cellColors, asciiCodes, brightness, glowRadius } = composite;
-
-    // --- Build instances from the composited SoA grid ---
-    this.baseInst.clear();
-    this.fxInst.clear();
-    this.glowInst.clear();
-
-    const baseRgba =
-      ((Math.round(this.options.baseAlpha * 255) << 24) | (this.options.baseColor & 0xffffff)) >>> 0;
-
-    this.currentGrid = grid;
-    const showEffects = frame.showEffects ?? true;
-    for (let i = 0; i < total; i++) {
-      const row = (i / cols) | 0;
-      const col = i % cols;
-      const posPacked = (col | (row << 16)) >>> 0;
-
-      // Base glyph (skip holes: applyToAscii winners replace the base char)
-      if (baseCodes[i] !== 0 && (asciiCodes[i] === 0 || !showEffects)) {
-        this.baseInst.push(posPacked, atlas.slotOf(baseCodes[i]), baseRgba);
-      }
-
-      // Effect cell (colored winners only — same as the 2D pipelines)
-      const packed = cellColors[i];
-      if (showEffects && packed !== 0) {
-        const code = asciiCodes[i] > 0 ? asciiCodes[i] : cellCodes[i];
-        if (code !== 0) {
-          const b = brightness[i];
-          const alpha = Math.min(1, b * 0.95);
-          const rgba = ((Math.round(alpha * 255) << 24) | (packed & 0xffffff)) >>> 0;
-          this.fxInst.push(posPacked, atlas.slotOf(code), rgba);
-
-          const radius = glowRadius[i] >= 0 ? glowRadius[i] : 4 + 14 * b;
-          if (radius > 0) {
-            const radiusPx = Math.min(0xffff, Math.round(radius));
-            const brightQ = Math.round(Math.min(1, b) * 255);
-            this.glowInst.push(posPacked, (radiusPx | (brightQ << 16)) >>> 0, packed & 0xffffff);
-          }
-        }
-      }
-    }
+    const generation = atlas.generation;
+    this.currentGrid = frame.grid;
+    this.buildInstances(frame, atlas);
+    // The atlas filled up and restarted partway through: slots handed out
+    // before the restart now hold other glyphs, so build once more.
+    if (atlas.generation !== generation) this.buildInstances(frame, atlas);
 
     // --- Draw ---
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -291,13 +277,88 @@ export class GlSceneRenderer {
     gl.enable(gl.BLEND);
 
     // Base glyphs
-    this.drawGlyphs(this.baseInst, screenBlend ? "screen" : "normal");
+    this.drawGlyphs(this.baseP, this.baseInst.count, screenBlend ? "screen" : "normal");
     // Glow under effect glyphs (normal premultiplied over)
     this.drawGlow();
     // Effect glyphs
-    this.drawGlyphs(this.fxInst, "normal");
+    this.uploadInstances(this.glyphP, this.fxInst);
+    this.drawGlyphs(this.glyphP, this.fxInst.count, "normal");
 
     gl.bindVertexArray(null);
+  }
+
+  /** Turns the composited SoA grid into instance arrays. */
+  private buildInstances(frame: GlFrame, atlas: GlyphAtlas): void {
+    const { grid: { cols, rows, glowScale = 1 }, composite } = frame;
+    const { cellCodes, cellColors, asciiCodes, brightness, glowRadius } = composite;
+    const showEffects = frame.showEffects ?? true;
+    this.fxInst.clear();
+    this.glowInst.clear();
+
+    // applyToAscii winners replace the base glyph, leaving a hole in the base
+    let holes = false;
+    if (showEffects) {
+      for (let row = 0, i = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++, i++) {
+          const ascii = asciiCodes[i];
+          if (ascii !== 0) holes = true;
+          const packed = cellColors[i];
+          if (packed === 0) continue;
+          const code = ascii !== 0 ? ascii : cellCodes[i];
+          if (code === 0) continue;
+
+          const position = (col | (row << 16)) >>> 0;
+          const b = brightness[i];
+          const alpha = Math.min(1, b * 0.95);
+          const rgba = ((Math.round(alpha * 255) << 24) | (packed & 0xffffff)) >>> 0;
+          this.fxInst.push(position, atlas.slotOf(code), rgba);
+
+          const radius = (glowRadius[i] >= 0 ? glowRadius[i] : 4 + 14 * b) * glowScale;
+          if (radius > 0) {
+            const radiusPx = Math.min(0xffff, Math.round(radius));
+            const brightQ = Math.round(Math.min(1, b) * 255);
+            this.glowInst.push(position, (radiusPx | (brightQ << 16)) >>> 0, packed & 0xffffff);
+          }
+        }
+      }
+    }
+    this.buildBase(frame, atlas, holes ? asciiCodes : null);
+  }
+
+  /** Rebuilds and uploads the base glyphs, unless the GPU already holds them. */
+  private buildBase(frame: GlFrame, atlas: GlyphAtlas, holeCodes: Uint32Array | null): void {
+    const { grid: { cols, rows }, baseCodes, baseVersion } = frame;
+    const rgba =
+      ((Math.round(this.options.baseAlpha * 255) << 24) | (this.options.baseColor & 0xffffff)) >>> 0;
+    const key = this.baseKey;
+    if (
+      key && !holeCodes && baseVersion !== undefined &&
+      key.codes === baseCodes && key.version === baseVersion && key.cols === cols &&
+      key.rgba === rgba && key.generation === atlas.generation
+    ) {
+      return;
+    }
+
+    this.baseInst.clear();
+    for (let row = 0, i = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++, i++) {
+        const code = baseCodes[i];
+        if (code === 0 || (holeCodes !== null && holeCodes[i] !== 0)) continue;
+        this.baseInst.push((col | (row << 16)) >>> 0, atlas.slotOf(code), rgba);
+      }
+    }
+    this.uploadInstances(this.baseP, this.baseInst);
+    // Holes move with the effects, so a holed base is never reusable
+    this.baseKey = holeCodes || baseVersion === undefined
+      ? null
+      : { codes: baseCodes, version: baseVersion, cols, rgba, generation: atlas.generation };
+  }
+
+  private uploadInstances(bundle: ProgramBundle, instances: InstanceArray): void {
+    if (instances.count === 0) return;
+    const { gl } = this;
+    gl.bindBuffer(gl.ARRAY_BUFFER, bundle.instanceBuffer!);
+    gl.bufferData(gl.ARRAY_BUFFER, instances.view(), gl.STREAM_DRAW);
   }
 
   private drawBackdrop(): void {
@@ -339,10 +400,9 @@ export class GlSceneRenderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private drawGlyphs(instances: InstanceArray, blend: "screen" | "normal"): void {
-    if (instances.count === 0 || !this.atlas || !this.atlasFont) return;
+  private drawGlyphs(bundle: ProgramBundle, count: number, blend: "screen" | "normal"): void {
+    if (count === 0 || !this.atlas || !this.atlasFont) return;
     const { gl, atlas } = this;
-    const bundle = this.glyphP;
     gl.useProgram(bundle.program);
     gl.bindVertexArray(bundle.vao);
 
@@ -363,9 +423,7 @@ export class GlSceneRenderer {
     gl.bindTexture(gl.TEXTURE_2D, atlas.texture);
     gl.uniform1i(bundle.uniforms.uAtlas, 0);
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, bundle.instanceBuffer!);
-    gl.bufferData(gl.ARRAY_BUFFER, instances.view(), gl.STREAM_DRAW);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instances.count);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
   private drawGlow(): void {
@@ -381,8 +439,7 @@ export class GlSceneRenderer {
     gl.uniform2f(bundle.uniforms.uPad, grid.padX ?? 0, grid.padY ?? 0);
     gl.uniform2f(bundle.uniforms.uCanvas, this.cssW, this.cssH);
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, bundle.instanceBuffer!);
-    gl.bufferData(gl.ARRAY_BUFFER, this.glowInst.view(), gl.STREAM_DRAW);
+    this.uploadInstances(bundle, this.glowInst);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.glowInst.count);
   }
 
@@ -392,7 +449,7 @@ export class GlSceneRenderer {
     const { gl } = this;
     this.atlas?.dispose();
     if (this.backdrop) gl.deleteTexture(this.backdrop.texture);
-    for (const bundle of [this.backdropP, this.glyphP, this.glowP]) {
+    for (const bundle of [this.backdropP, this.glyphP, this.baseP, this.glowP]) {
       gl.deleteProgram(bundle.program);
       gl.deleteVertexArray(bundle.vao);
       if (bundle.instanceBuffer) gl.deleteBuffer(bundle.instanceBuffer);

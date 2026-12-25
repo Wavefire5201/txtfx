@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useEditorStore } from "@/lib/store";
-import { Question as QuestionIcon } from "@phosphor-icons/react";
+import { clearObjectSelection } from "@/lib/segment/actions";
 
 const ALL_SHORTCUTS = [
   { keys: ["Space"], desc: "Play / Pause" },
@@ -10,6 +10,8 @@ const ALL_SHORTCUTS = [
   { keys: ["B"], desc: "Foreground brush" },
   { keys: ["N"], desc: "Background brush" },
   { keys: ["V"], desc: "Pan tool" },
+  { keys: ["O"], desc: "Object select" },
+  { keys: ["Esc"], desc: "Finish selected object" },
   { keys: ["M"], desc: "Toggle mask" },
   { keys: ["["], desc: "Decrease brush size" },
   { keys: ["]"], desc: "Increase brush size" },
@@ -20,7 +22,8 @@ const ALL_SHORTCUTS = [
 ];
 
 export function KeyboardShortcuts() {
-  const [overlayOpen, setOverlayOpen] = useState(false);
+  const overlayOpen = useEditorStore((s) => s.shortcutsOpen);
+  const setOverlayOpen = useEditorStore((s) => s.setShortcutsOpen);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -29,7 +32,7 @@ export function KeyboardShortcuts() {
         const tag = (e.target as HTMLElement).tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
         e.preventDefault();
-        setOverlayOpen((v) => !v);
+        setOverlayOpen(!overlayOpen);
         return;
       }
 
@@ -47,6 +50,12 @@ export function KeyboardShortcuts() {
         useEditorStore.getState().redo();
         return;
       }
+
+      // Leave browser shortcuts (Ctrl+S, Cmd+B, Alt+...) alone
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Space presses the control a keyboard user has focused. A button that was
+      // merely clicked isn't :focus-visible, so Space still plays/pauses there.
+      if (e.code === "Space" && (e.target as HTMLElement).matches("button:focus-visible, a:focus-visible, [role]:focus-visible")) return;
 
       const store = useEditorStore.getState();
 
@@ -71,6 +80,13 @@ export function KeyboardShortcuts() {
         case "KeyV":
           store.setActiveTool("pan");
           break;
+        case "KeyO":
+          store.setActiveTool("object-select");
+          break;
+        case "Escape":
+          if (overlayOpen) setOverlayOpen(false);
+          else if (store.objectPoints.length) clearObjectSelection();
+          break;
         case "KeyM":
           store.toggleLayer("mask");
           break;
@@ -88,47 +104,15 @@ export function KeyboardShortcuts() {
           store.setCurrentTime(store.scene.playback.duration);
           store.setPlaying(false);
           break;
-        case "Escape":
-          if (overlayOpen) {
-            setOverlayOpen(false);
-          }
-          break;
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [overlayOpen]);
+  }, [overlayOpen, setOverlayOpen]);
 
   return (
     <>
-      {/* Help button in bottom-right corner */}
-      <button
-        className="keyboard-help-btn"
-        onClick={() => setOverlayOpen(true)}
-        aria-label="Keyboard shortcuts (?)"
-        title="Keyboard shortcuts (?)"
-        style={{
-          position: "fixed",
-          bottom: 16,
-          right: 16,
-          zIndex: 900,
-          width: 32,
-          height: 32,
-          borderRadius: 8,
-          background: "var(--bg-toolbar, #1a1a1f)",
-          border: "1px solid var(--border-active, #3a3a45)",
-          color: "var(--text-dim, #8a8a8a)",
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          transition: "color 0.12s, background 0.12s, border-color 0.12s",
-        }}
-      >
-        <QuestionIcon size={14} weight="bold" />
-      </button>
-
       {overlayOpen && (
         <div
           className="confirm-overlay"

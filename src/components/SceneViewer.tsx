@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { copyText } from "@/lib/copy-text";
 import { webComponentSnippet } from "@/player/embed-url";
 
 export interface SceneViewerProps {
@@ -20,7 +21,8 @@ export function SceneViewer({ html, id, chrome = true }: SceneViewerProps) {
   function copy(kind: "link" | "embed") {
     const text =
       kind === "link" ? shareUrl : webComponentSnippet(id, window.location.origin);
-    navigator.clipboard.writeText(text).then(() => {
+    void copyText(text).then((ok) => {
+      if (!ok) return;
       setCopied(kind);
       setTimeout(() => setCopied(""), 1500);
     });

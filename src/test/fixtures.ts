@@ -1,8 +1,8 @@
 /**
  * Deterministic test fixtures shared by unit and browser test suites.
  *
- * Until effects are seeded (deterministic-effects phase), reproducible tests
- * must stub Math.random via seedMathRandom() around any effect init/update.
+ * Effects are seeded and never call Math.random; seedMathRandom() is only for
+ * tests that exercise other, unseeded randomness.
  */
 import type { SceneData, EffectConfig } from "@/engine/scene";
 import { createDefaultScene } from "@/engine/scene";
@@ -66,6 +66,7 @@ export function makeScene(overrides: Partial<SceneData> = {}): SceneData {
     blendMode: "screen",
     opacity: 0.8,
     color: "#dce6ff",
+    boil: 0, // static base: each golden isolates the feature under test
   };
   scene.playback = { duration: 4, fps: 30, loop: true };
   return { ...scene, ...overrides, ascii: { ...scene.ascii, ...overrides.ascii } };
@@ -94,7 +95,7 @@ export const fixtureScenes = {
   letterSpacing: () =>
     makeScene({
       ascii: { ...makeScene().ascii, letterSpacing: "2px" },
-      effects: [makeEffect("rain", { colors: ["#60a0ff"] })],
+      effects: [makeEffect("rain", { colors: ["#60a0ff"], imageInfluence: 0 })],
     }),
   /** One scene per supported blend mode (parameterize tests over this). */
   blendMode: (mode: string) => makeScene({ ascii: { ...makeScene().ascii, blendMode: mode } }),

@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -66,6 +67,7 @@ src/test/goldens/*.actual.png
 # Never track superpowers plan artifacts (local-only process docs)
 docs/superpowers/
 
-# Local scratch todo (use IDEAS.md for tracked backlog)
+# Local planning notes
+/docs/ROADMAP.md
 /todo.md
 /TODO.md

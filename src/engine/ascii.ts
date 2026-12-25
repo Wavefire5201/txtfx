@@ -1,4 +1,5 @@
 import type { GridInfo, ImageField } from "./effects/types";
+import { ADVANCE_MEASURE_PX, fitGrid, parseFontSize } from "./font-size";
 import { createAnyCanvas, get2d, getImageSize, normalizeToCanvasSource, type ImageLike } from "./canvas-util";
 
 const DEFAULT_RAMP = " .`,:;cbaO0%#@";
@@ -76,11 +77,18 @@ export interface AsciiResult {
 }
 
 /**
- * Measures character dimensions from a container's computed style.
- * Returns cols/rows that fit inside the container.
+ * Sizes the container's text for its width, then measures how many columns and
+ * rows fit inside it. Clear the container's padding first.
  */
-export function measureGrid(container: HTMLElement): GridInfo {
+export function measureGrid(container: HTMLElement, sceneFontSize: string): GridInfo {
   const style = getComputedStyle(container);
+  // Layout size, not getBoundingClientRect: the editor zooms with a CSS
+  // transform, which would scale the box but not the font size.
+  const pads = (a: string, b: string) => (parseFloat(a) || 0) + (parseFloat(b) || 0);
+  const inner = style.boxSizing === "border-box" ? 1 : 0;
+  const width = parseFloat(style.width) - inner * pads(style.paddingLeft, style.paddingRight);
+  const height = parseFloat(style.height) - inner * pads(style.paddingTop, style.paddingBottom);
+  container.style.fontSize = `${parseFontSize(sceneFontSize, width)}px`;
   const fontSize = parseFloat(style.fontSize);
 
   // line-height handling: getComputedStyle may return a unitless value (e.g. "0.78"
@@ -100,31 +108,21 @@ export function measureGrid(container: HTMLElement): GridInfo {
     }
   }
 
-  const padLeft = parseFloat(style.paddingLeft) || 0;
-  const padRight = parseFloat(style.paddingRight) || 0;
-  const padTop = parseFloat(style.paddingTop) || 0;
-  const padBottom = parseFloat(style.paddingBottom) || 0;
-
   // Measure actual character width by appending a span INSIDE the container
   // (inherits the exact same font context — CSS variables, inherited properties)
   const span = document.createElement("span");
   span.style.position = "absolute";
   span.style.visibility = "hidden";
   span.style.whiteSpace = "pre";
+  span.style.fontSize = `${ADVANCE_MEASURE_PX}px`;
+  span.style.letterSpacing = "0";
   span.textContent = "X".repeat(20);
   container.appendChild(span);
-  const charW = span.getBoundingClientRect().width / 20;
+  const advance = parseFloat(getComputedStyle(span).width) / 20 / ADVANCE_MEASURE_PX;
   container.removeChild(span);
 
-  const charH = lineHeight;
-  const rect = container.getBoundingClientRect();
-  const innerW = rect.width - padLeft - padRight;
-  const innerH = rect.height - padTop - padBottom;
-  const cols = Math.floor(innerW / charW);
-  const rows = Math.floor(innerH / charH);
-  const padX = (innerW - cols * charW) / 2;
-  const padY = (innerH - rows * charH) / 2;
-  return { cols, rows, charW, charH, fontSize, padX, padY };
+  const charW = advance * fontSize + (parseFloat(style.letterSpacing) || 0);
+  return fitGrid(width, height, sceneFontSize, charW, lineHeight);
 }
 
 /**
@@ -180,27 +178,15 @@ const EDGE_GLYPHS = ["-", "\\", "|", "/"];
 const TAN_22_5 = 0.41421356237;
 
 /**
- * Converts an image to an ASCII string by sampling luminance per cell.
- *
- * Deterministic: a pure function of (image pixels, grid, config). Supersampled
- * (S×S averaged subpixels per cell), tone-adjusted (auto-levels, brightness,
- * contrast, gamma, invert), optionally edge-aware (Sobel → directional line
- * glyphs) and ordered-dithered (Bayer 4×4 — stateless, no error diffusion).
+ * Per-cell luminance (0..1) after the tone pipeline: supersampled S×S average,
+ * then auto-levels → contrast → brightness → invert. Shared by the glyph
+ * converter and the image field so both always see the same picture.
  */
-export function imageToAscii(
-  img: ImageLike,
-  grid: GridInfo,
-  config: AsciiConfig = {}
-): string {
+function sampleLuminance(img: ImageLike, grid: GridInfo, config: AsciiConfig): Float64Array {
   const { cols, rows } = grid;
-  if (cols <= 0 || rows <= 0) return "";
-
-  const ramp = config.ramp || DEFAULT_RAMP;
-  const gamma = config.gamma ?? 1.0;
+  const S = Math.max(1, Math.min(4, Math.round(config.supersample ?? 3)));
   const brightness = config.brightness ?? 0;
   const contrast = config.contrast ?? 0;
-  const dither = config.dither ?? 0;
-  const S = Math.max(1, Math.min(4, Math.round(config.supersample ?? 3)));
 
   // Canvas-source draws resample deterministically (image-element sources
   // don't, across realms) — critical for export reproducibility.
@@ -214,7 +200,6 @@ export function imageToAscii(
   ctx.drawImage(source, sx, sy, sw, sh, 0, 0, W, H);
   const { data } = ctx.getImageData(0, 0, W, H);
 
-  // Per-cell luminance: average the S×S subpixel block
   const lum = new Float64Array(cols * rows);
   for (let y = 0; y < H; y++) {
     const rowBase = ((y / S) | 0) * cols;
@@ -227,7 +212,6 @@ export function imageToAscii(
   const invSamples = 1 / (255 * S * S);
   for (let i = 0; i < lum.length; i++) lum[i] *= invSamples;
 
-  // Tone pipeline: auto-levels → contrast → brightness → invert, clamped
   if (config.autoContrast) {
     let lo = 1, hi = 0;
     for (let i = 0; i < lum.length; i++) {
@@ -248,6 +232,29 @@ export function imageToAscii(
       lum[i] = v < 0 ? 0 : v > 1 ? 1 : v;
     }
   }
+  return lum;
+}
+
+/**
+ * Converts an image to an ASCII string by sampling luminance per cell.
+ *
+ * Deterministic: a pure function of (image pixels, grid, config). Supersampled
+ * (S×S averaged subpixels per cell), tone-adjusted (auto-levels, brightness,
+ * contrast, gamma, invert), optionally edge-aware (Sobel → directional line
+ * glyphs) and ordered-dithered (Bayer 4×4 — stateless, no error diffusion).
+ */
+export function imageToAscii(
+  img: ImageLike,
+  grid: GridInfo,
+  config: AsciiConfig = {}
+): string {
+  const { cols, rows } = grid;
+  if (cols <= 0 || rows <= 0) return "";
+
+  const ramp = config.ramp || DEFAULT_RAMP;
+  const gamma = config.gamma ?? 1.0;
+  const dither = config.dither ?? 0;
+  const lum = sampleLuminance(img, grid, config);
 
   // Edge pass: Sobel on the cell-luminance grid; strong gradients override the
   // tone ramp with a line glyph oriented along the edge (perpendicular to the
@@ -319,9 +326,6 @@ export function imageToAscii(
  * {@link imageToAscii} so the field lines up with the glyphs the viewer sees;
  * a Sobel pass then yields per-cell gradients. Deterministic: a pure function
  * of (image pixels, grid, config).
- *
- * NOTE: the luminance/tone block mirrors imageToAscii above — keep them in sync
- * (or extract a shared sampler) if that pipeline changes.
  */
 export function sampleImageField(
   img: ImageLike,
@@ -335,52 +339,7 @@ export function sampleImageField(
   const gradY = new Float32Array(n);
   if (cols <= 0 || rows <= 0) return makeImageField(cols, rows, lum, gradX, gradY);
 
-  const S = Math.max(1, Math.min(4, Math.round(config.supersample ?? 3)));
-  const brightness = config.brightness ?? 0;
-  const contrast = config.contrast ?? 0;
-
-  const source = normalizeToCanvasSource(img);
-  const { width: imgW, height: imgH } = getImageSize(source);
-  const { sx, sy, sw, sh } = gridSampleRect(grid, imgW, imgH);
-
-  const W = cols * S;
-  const H = rows * S;
-  const ctx = get2d(createAnyCanvas(W, H));
-  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, W, H);
-  const { data } = ctx.getImageData(0, 0, W, H);
-
-  const tmp = new Float64Array(n);
-  for (let y = 0; y < H; y++) {
-    const rowBase = ((y / S) | 0) * cols;
-    for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4;
-      const alpha = data[i + 3] / 255;
-      tmp[rowBase + ((x / S) | 0)] += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * alpha;
-    }
-  }
-  const invSamples = 1 / (255 * S * S);
-  for (let i = 0; i < n; i++) tmp[i] *= invSamples;
-
-  if (config.autoContrast) {
-    let lo = 1, hi = 0;
-    for (let i = 0; i < n; i++) {
-      if (tmp[i] < lo) lo = tmp[i];
-      if (tmp[i] > hi) hi = tmp[i];
-    }
-    if (hi - lo > 1e-6) {
-      const scale = 1 / (hi - lo);
-      for (let i = 0; i < n; i++) tmp[i] = (tmp[i] - lo) * scale;
-    }
-  }
-  if (brightness !== 0 || contrast !== 0 || config.invert) {
-    const slope = contrast >= 0 ? 1 + contrast * 3 : 1 + contrast;
-    for (let i = 0; i < n; i++) {
-      let v = (tmp[i] - 0.5) * slope + 0.5 + brightness;
-      if (config.invert) v = 1 - v;
-      tmp[i] = v < 0 ? 0 : v > 1 ? 1 : v;
-    }
-  }
-  for (let i = 0; i < n; i++) lum[i] = tmp[i];
+  lum.set(sampleLuminance(img, grid, config));
 
   // Sobel on the tone-mapped luminance. Rescale the vertical gradient by the
   // cell aspect so contours read in visual space (a 45° visual edge is 45°).
@@ -468,7 +427,10 @@ export function imageFieldToCodes(
   const N = ramp.length - 1;
 
   const rampCodes = new Uint32Array(ramp.length);
-  for (let i = 0; i < ramp.length; i++) rampCodes[i] = ramp.codePointAt(i) || 32;
+  for (let i = 0; i < ramp.length; i++) {
+    const code = ramp.codePointAt(i) || 32;
+    rampCodes[i] = code === 32 ? 0 : code; // 0 = blank: the renderer skips the cell
+  }
   const EDGE_CODES = new Uint32Array(4);
   for (let i = 0; i < 4; i++) EDGE_CODES[i] = EDGE_GLYPHS[i].codePointAt(0) || 32;
 
@@ -501,7 +463,7 @@ export function imageFieldToCodes(
 
       const lum = field.lumAt(y, x);
       if (lum <= emptyThreshold && emptyThreshold > 0) {
-        out[idx] = 32; // space character
+        out[idx] = 0; // blank
         continue;
       }
 

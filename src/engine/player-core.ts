@@ -107,3 +107,27 @@ export function debounce(
 export function shouldRun(documentVisible: boolean, intersecting: boolean): boolean {
   return documentVisible && intersecting;
 }
+
+/**
+ * Caps the frame rate without drift. Carrying the remainder of each interval
+ * into the next keeps the average on target: naively restarting the interval
+ * at every drawn frame turns "30 fps" into 20 on a 60 Hz display whenever vsync
+ * lands a hair early.
+ */
+export class FramePacer {
+  private last = -Infinity;
+
+  /** `fps` 0 = uncapped. */
+  constructor(private readonly fps: number) {}
+
+  /** True when a frame is due at `now` (ms). */
+  due(now: number): boolean {
+    if (this.fps <= 0) return true;
+    const interval = 1000 / this.fps;
+    // 1 ms of slack absorbs vsync timestamp jitter
+    if (now - this.last < interval - 1) return false;
+    this.last += interval;
+    if (now - this.last > interval) this.last = now; // fell behind: resync
+    return true;
+  }
+}

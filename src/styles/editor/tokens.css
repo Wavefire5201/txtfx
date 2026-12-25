@@ -1,0 +1,104 @@
+:root {
+  --bg-base: #0a0a0e;
+  --bg-panel: #141418;
+  --bg-toolbar: #1a1a1f;
+  --bg-input: #1e1e24;
+  --bg-card: #2a2a30;
+  --border: #222;
+  --border-active: #3a3a45;
+  --text: #aaa;
+  --text-bright: #fff;
+  --text-dim: #8a8a8a;
+  --text-muted: #7a7a7a;
+  --accent: #7defa0;
+  --accent-bg: #2d5a3d;
+  --accent-dim: #1a3828;
+  --danger: #ef7d7d;
+  --danger-bg: #3d2d2d;
+  --info: #7db8ef;
+  --warning: #efb87d;
+  --hover-bg: rgba(255, 255, 255, 0.06);
+  --overlay: rgba(0, 0, 0, 0.4);
+  --shadow: rgba(0, 0, 0, 0.4);
+  --radius: 6px;
+  --radius-lg: 8px;
+}
+
+html.light-mode {
+  --bg-base: #eeeef2;
+  --bg-panel: #f8f8fa;
+  --bg-toolbar: #ffffff;
+  --bg-input: #e8e8ee;
+  --bg-card: #f0f0f5;
+  --border: rgba(0, 0, 0, 0.10);
+  --border-active: rgba(0, 0, 0, 0.18);
+  --text: #2c2c3a;
+  --text-bright: #111118;
+  --text-dim: #666680;
+  --text-muted: #787890;
+  --accent: #1a9a52;
+  --accent-bg: #d4f0e0;
+  --accent-dim: #e6f7ed;
+  --danger: #d94444;
+  --danger-bg: #fde8e8;
+  --info: #3b8ed0;
+  --warning: #d09030;
+  --hover-bg: rgba(0, 0, 0, 0.04);
+  --overlay: rgba(0, 0, 0, 0.3);
+  --shadow: rgba(0, 0, 0, 0.15);
+  --radius: 6px;
+  --radius-lg: 8px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* Focus visible for keyboard accessibility */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+.tool-btn:focus-visible,
+.toolbar-item:focus-visible,
+.layer-item:focus-visible,
+.effect-card-header:focus-visible,
+.switch-root:focus-visible {
+  outline: 2px solid rgba(125, 239, 160, 0.6);
+  outline-offset: 2px;
+}
+
+/* Skip-to-content for keyboard users */
+.skip-to-content {
+  position: absolute;
+  top: -100%;
+  left: 16px;
+  z-index: 200;
+  padding: 8px 16px;
+  background: var(--accent);
+  color: var(--bg-base);
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-to-content:focus {
+  top: 8px;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+  height: 100dvh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

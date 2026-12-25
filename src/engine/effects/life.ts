@@ -84,12 +84,12 @@ export class LifeEffect implements AsciiEffect {
     const cur = this.cells;
     const next = this.scratch;
     for (let r = 0; r < rows; r++) {
-      const rUp = ((r - 1 + rows) % rows) * cols;
+      const rUp = (r === 0 ? rows - 1 : r - 1) * cols;
       const rMid = r * cols;
-      const rDn = ((r + 1) % rows) * cols;
+      const rDn = (r === rows - 1 ? 0 : r + 1) * cols;
       for (let c = 0; c < cols; c++) {
-        const cL = (c - 1 + cols) % cols;
-        const cR = (c + 1) % cols;
+        const cL = c === 0 ? cols - 1 : c - 1;
+        const cR = c === cols - 1 ? 0 : c + 1;
         const n =
           cur[rUp + cL] + cur[rUp + c] + cur[rUp + cR] +
           cur[rMid + cL] + cur[rMid + cR] +

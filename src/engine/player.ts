@@ -1,30 +1,29 @@
 import { createEffect } from "./effects";
-import type { AsciiEffect, GridInfo, MaskGrid } from "./effects/types";
-import type { MaskRegion } from "./effects/types";
-import { compositeFrame, collectHoles, holesChanged, punchHoles, type ActiveEffect } from "./renderer";
+import type { GridInfo, MaskGrid } from "./effects/types";
+import { compositeFrame, collectHoles, fastForwardEffects, holesChanged, punchHoles, type ActiveEffect } from "./renderer";
+import { asciiConfigFromScene, gridSampleRect, imageToAscii, measureGrid, sampleImageField, sampleMeanColor } from "./ascii";
+import { BaseLayer, feedEffects } from "./base-layer";
+import { packRGB } from "./cell-buffer";
 import { drawEffectCells } from "./effect-canvas";
-import { createPlayerLoop, PlaybackClock, debounce, shouldRun } from "./player-core";
+import { createPlayerLoop, PlaybackClock, debounce, FramePacer, shouldRun } from "./player-core";
 import { withSeed } from "./prng";
-import { GlSceneRenderer, textToCodes } from "./gl/renderer";
+import { GlSceneRenderer } from "./gl/renderer";
 import { parseCssColorPacked } from "./effects/color-util";
-import { normalizeToCanvasSource } from "./canvas-util";
+import { normalizeToCanvasSource, type AnyCanvas } from "./canvas-util";
+import type { EffectConfig, SceneData } from "./scene";
 
 // The scene data is injected by the export template
-declare const SCENE: {
-  seed?: number;
-  image: { data: string; width: number; height: number; opacity?: number };
-  ascii: { ramp: string; fontSize: string; fontFamily: string; lineHeight: number; letterSpacing: string; color: string; opacity: number; blendMode: string };
-  mask: { data: string; feather: number };
-  effects: Array<{
-    type: string;
-    enabled: boolean;
-    params: Record<string, unknown>;
+declare const SCENE: Omit<SceneData, "effects"> & {
+  effects: Array<Omit<EffectConfig, "timeline"> & {
+    // Legacy scenes stored timeline.loop instead of timeline.mode
     timeline: { start: number; end: number | null; loop?: boolean; mode?: "continuous" | "one-shot" };
-    applyToAscii: boolean;
-    maskRegion: MaskRegion;
   }>;
-  playback: { duration: number; fps: number; loop: boolean };
 };
+
+/** Embeds share the page with other content: cap retina rendering at 2x. */
+const MAX_DPR = 2;
+/** Longest wait for the scene's web font before measuring with the fallback. */
+const FONT_TIMEOUT_MS = 1500;
 
 (function () {
   const A = document.getElementById("A") as HTMLPreElement;
@@ -55,7 +54,7 @@ declare const SCENE: {
 
   // Apply styles
   const s = SCENE.ascii;
-  const ps = `font-size:${s.fontSize};font-family:${s.fontFamily};line-height:${s.lineHeight};letter-spacing:${s.letterSpacing}`;
+  const ps = `font-family:${s.fontFamily};line-height:${s.lineHeight};letter-spacing:${s.letterSpacing}`;
   A.setAttribute("style", A.getAttribute("style") + ";" + ps + ";color:" + s.color + ";opacity:" + s.opacity);
   F.setAttribute("style", F.getAttribute("style") + ";" + ps);
   if (SCENE.image.data && bg) {
@@ -63,133 +62,104 @@ declare const SCENE: {
     bg.style.opacity = String(SCENE.image.opacity ?? 0.86);
   }
 
-  // Measure grid
-  let cols = 80, rows = 40, charW = 6, charH = 9, fontSize = 12, padX = 0, padY = 0;
+  // The grid that fits the container, centered like the editor and exports
+  let grid: GridInfo = { cols: 0, rows: 0, charW: 0, charH: 0, fontSize: 0 };
   function measure() {
-    const style = getComputedStyle(A);
-    const fs = parseFloat(style.fontSize);
-    fontSize = fs;
-    // Measure actual character width
-    const span = document.createElement("span");
-    span.style.font = style.font;
-    span.style.letterSpacing = style.letterSpacing;
-    span.style.position = "absolute";
-    span.style.visibility = "hidden";
-    span.style.whiteSpace = "pre";
-    span.textContent = "XXXXXXXXXXXXXXXXXXXX";
-    document.body.appendChild(span);
-    charW = span.getBoundingClientRect().width / 20;
-    document.body.removeChild(span);
-    charH = parseFloat(style.lineHeight) || fs * 0.78;
-    const rect = A.getBoundingClientRect();
-    cols = Math.floor(rect.width / charW);
-    rows = Math.floor(rect.height / charH);
-    // Center the grid in the container (matches the editor + export) so the ASCII
-    // lines up with the center-cropped backdrop instead of anchoring top-left.
-    padX = (rect.width - cols * charW) / 2;
-    padY = (rect.height - rows * charH) / 2;
-    A.style.padding = `${padY}px ${padX}px`;
-    F.style.padding = `${padY}px ${padX}px`;
+    A.style.padding = "0";
+    grid = measureGrid(A, SCENE.ascii.fontSize);
+    F.style.fontSize = A.style.fontSize;
+    A.style.padding = F.style.padding = `${grid.padY}px ${grid.padX}px`;
   }
 
-  // Build ASCII from image
+  // Convert the image with the same code and settings as the editor
   let baseText = "";
-  let srcImage: HTMLImageElement | null = null;
-  let maskSampleRect: { sx: number; sy: number; sw: number; sh: number } | null = null;
-  function buildAscii(cb: () => void) {
+  let srcImage: AnyCanvas | null = null;
+  let backdropTint = 0x0a0a0e;
+  const baseLayer = new BaseLayer();
+
+  function loadImage(cb: () => void) {
     if (!SCENE.image.data) { cb(); return; }
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      srcImage = img;
-      measure();
-      const cv = document.createElement("canvas");
-      cv.width = cols; cv.height = rows;
-      const cx = cv.getContext("2d")!;
-      const iw = img.naturalWidth, ih = img.naturalHeight;
-      const ia = iw / ih, ca = cols / rows;
-      let sx = 0, sy = 0, sw = iw, sh = ih;
-      if (ia > ca) { sw = ih * ca; sx = (iw - sw) / 2; }
-      else { sh = iw / ca; sy = (ih - sh) / 2; }
-      maskSampleRect = { sx, sy, sw, sh };
-      cx.drawImage(img, sx, sy, sw, sh, 0, 0, cols, rows);
-      const d = cx.getImageData(0, 0, cols, rows).data;
-      const ramp = SCENE.ascii.ramp || " .`,:;cbaO0%#@";
-      let out = "";
-      for (let y = 0; y < rows; y++) {
-        let ln = "";
-        for (let x = 0; x < cols; x++) {
-          const i = (y * cols + x) * 4;
-          const l = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
-          ln += ramp[Math.floor(Math.pow(1 - l, 1) * (ramp.length - 1))];
-        }
-        out += ln + "\n";
-      }
-      baseText = out;
-      A.textContent = out;
+      srcImage = normalizeToCanvasSource(img);
+      const [r, g, b] = sampleMeanColor(srcImage);
+      backdropTint = packRGB((r * 0.5) | 0, (g * 0.5) | 0, (b * 0.5) | 0) & 0xffffff;
       cb();
     };
+    // A missing image must not take the effects down with it
+    img.onerror = () => cb();
     img.src = SCENE.image.data;
   }
 
-  // Mask support: decode base64 PNG mask and downsample to grid
+  function convert() {
+    const config = asciiConfigFromScene(SCENE.ascii);
+    baseText = srcImage ? imageToAscii(srcImage, grid, config) : "";
+    const field = srcImage ? sampleImageField(srcImage, grid, config) : null;
+    baseLayer.set(baseText, field, grid);
+    feedEffects(activeEffects, baseText, field);
+    A.textContent = baseText;
+  }
+
+  // Mask: decode the PNG once, then downsample it for each grid
   const emptyMask: MaskGrid = { get: () => 1 };
   let maskGrid: MaskGrid = emptyMask;
+  let maskPixels: ImageData | null = null;
 
-  function decodeMask(cb: () => void) {
+  function loadMask(cb: () => void) {
     if (!SCENE.mask?.data) { cb(); return; }
     const img = new Image();
     img.onload = () => {
-      const maskW = img.naturalWidth;
-      const maskH = img.naturalHeight;
       const cv = document.createElement("canvas");
-      cv.width = maskW; cv.height = maskH;
+      cv.width = img.naturalWidth;
+      cv.height = img.naturalHeight;
       const cx = cv.getContext("2d")!;
-      cx.drawImage(img, 0, 0, maskW, maskH);
-      const d = cx.getImageData(0, 0, maskW, maskH).data;
-      // Downsample to grid: average mask values per cell, accounting for the
-      // same cover-crop sub-rect the ASCII converter samples from.
-      const sr = maskSampleRect;
-      const cellW = (sr?.sw ?? maskW) / cols;
-      const cellH = (sr?.sh ?? maskH) / rows;
-      const xOff = sr?.sx ?? 0;
-      const yOff = sr?.sy ?? 0;
-      const values = new Float32Array(cols * rows);
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const x0 = Math.floor(xOff + c * cellW);
-          const y0 = Math.floor(yOff + r * cellH);
-          const x1 = Math.min(Math.floor(xOff + (c + 1) * cellW), maskW);
-          const y1 = Math.min(Math.floor(yOff + (r + 1) * cellH), maskH);
-          let sum = 0, count = 0;
-          for (let y = y0; y < y1; y++) {
-            for (let x = x0; x < x1; x++) {
-              sum += d[(y * maskW + x) * 4]; // red channel
-              count++;
-            }
-          }
-          values[r * cols + c] = count > 0 ? sum / count / 255 : 1;
-        }
-      }
-      maskGrid = {
-        get(row: number, col: number): number {
-          if (row < 0 || row >= rows || col < 0 || col >= cols) return 1;
-          return values[row * cols + col];
-        },
-      };
+      cx.drawImage(img, 0, 0);
+      maskPixels = cx.getImageData(0, 0, cv.width, cv.height);
       cb();
     };
     img.onerror = () => cb();
     img.src = SCENE.mask.data;
   }
 
+  function buildMaskGrid() {
+    if (!maskPixels) return;
+    const { data, width: maskW, height: maskH } = maskPixels;
+    const { cols, rows } = grid;
+    // Average the mask per cell over the same cover-cropped rect the ASCII
+    // converter samples, so the regions line up with the picture.
+    const { sx, sy, sw, sh } = gridSampleRect(grid, maskW, maskH);
+    const cellW = sw / cols;
+    const cellH = sh / rows;
+    const values = new Float32Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x0 = Math.floor(sx + c * cellW);
+        const y0 = Math.floor(sy + r * cellH);
+        const x1 = Math.min(Math.floor(sx + (c + 1) * cellW), maskW);
+        const y1 = Math.min(Math.floor(sy + (r + 1) * cellH), maskH);
+        let sum = 0, count = 0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            sum += data[(y * maskW + x) * 4]; // red channel
+            count++;
+          }
+        }
+        values[r * cols + c] = count > 0 ? sum / count / 255 : 1;
+      }
+    }
+    maskGrid = {
+      get(row: number, col: number): number {
+        if (row < 0 || row >= rows || col < 0 || col >= cols) return 1;
+        return values[row * cols + col];
+      },
+    };
+  }
+
   // Init effects from scene config
-  const grid: GridInfo = { cols: 0, rows: 0, charW: 0, charH: 0, fontSize: 0 };
   let activeEffects: ActiveEffect[] = [];
 
   function initEffects() {
-    grid.cols = cols; grid.rows = rows; grid.charW = charW; grid.charH = charH; grid.fontSize = fontSize;
-    grid.padX = padX; grid.padY = padY;
     activeEffects = [];
     for (let i = 0; i < SCENE.effects.length; i++) {
       const cfg = SCENE.effects[i];
@@ -197,11 +167,6 @@ declare const SCENE: {
       try {
         const instance = createEffect(cfg.type);
         instance.init(grid, withSeed(cfg.params || {}, SCENE.seed, i));
-        // Feed base text to text-dependent effects
-        const withBaseText = instance as AsciiEffect & { setBaseText?: (text: string) => void };
-        if (typeof withBaseText.setBaseText === "function") {
-          withBaseText.setBaseText(baseText);
-        }
         activeEffects.push({
           instance,
           maskRegion: cfg.maskRegion || "both",
@@ -222,46 +187,43 @@ declare const SCENE: {
   let lastFText = "";
   let prevHoles = new Set<number>();
   let glyphFont = "12px monospace";
-  let padLeft = 8;
-  let padTop = 10;
 
   function refreshLayoutCache() {
-    const style = getComputedStyle(A);
-    glyphFont = style.font || `${fontSize}px ${SCENE.ascii.fontFamily}`;
-    padLeft = padX;
-    padTop = padY;
+    glyphFont = getComputedStyle(A).font || `${grid.fontSize}px ${SCENE.ascii.fontFamily}`;
   }
 
-  let baseCodes: Uint32Array | null = null;
+  let glReady = false;
   function configureGl() {
     if (!glr || !GLC) return;
     const wrap = GLC.parentElement!;
     const rect = wrap.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
     glr.setViewport(rect.width, rect.height, dpr);
     const family = getComputedStyle(A).fontFamily || SCENE.ascii.fontFamily;
-    glr.setFont({ fontSize, fontFamily: family, charW, charH, dpr });
-    glr.setBackdrop(srcImage ? normalizeToCanvasSource(srcImage) : null);
+    glr.setFont({ fontSize: grid.fontSize, fontFamily: family, charW: grid.charW, charH: grid.charH, dpr });
+    glr.setBackdrop(srcImage);
     const parsed = parseCssColorPacked(SCENE.ascii.color) ?? { packed: 0xffdce6ff, alpha: 0.38 };
     glr.setSceneOptions({
       baseColor: parsed.packed,
       baseAlpha: parsed.alpha * (SCENE.ascii.opacity ?? 1),
       blendMode: SCENE.ascii.blendMode || "screen",
-      // Image-dim setting over the page background (#0a0a0e)
+      // Image-dim setting over the picture's own dark mean color
       backdropOpacity: SCENE.image.opacity ?? 0.86,
-      backdropTint: 0x0a0a0e,
+      backdropTint,
     });
-    baseCodes = textToCodes(baseText, grid.cols, grid.rows);
+    glReady = true;
   }
 
   function renderFrame(dt: number, t: number) {
-    if (glr && baseCodes) {
+    if (glr && glReady) {
       const result = compositeFrame(activeEffects, dt, t, maskGrid, grid, baseText, {
         buildText: false,
         exposeBuffers: true,
+        collectCells: false,
       });
       if (result.buffers && !glr.isContextLost()) {
-        glr.renderFrame({ grid, baseCodes, composite: result.buffers });
+        const baseCodes = baseLayer.codesAt(SCENE.ascii, t);
+        glr.renderFrame({ grid, baseCodes, baseVersion: baseLayer.version, composite: result.buffers });
       }
       return;
     }
@@ -292,7 +254,9 @@ declare const SCENE: {
       if (ctx) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, rect.width, rect.height);
-        drawEffectCells(ctx, result.glowCells, result.glowCount, { padLeft, padTop, charW, charH, font: glyphFont });
+        drawEffectCells(ctx, result.glowCells, result.glowCount, {
+          padLeft: grid.padX ?? 0, padTop: grid.padY ?? 0, charW: grid.charW, charH: grid.charH, font: glyphFont, glowScale: grid.glowScale,
+        });
       }
     } else if (G.width !== 0) {
       G.width = 0; G.height = 0;
@@ -302,17 +266,14 @@ declare const SCENE: {
   // Animation. PlaybackClock excludes hidden/off-screen periods so scene time
   // resumes where it left off; createPlayerLoop guarantees a single rAF chain.
   const clock = new PlaybackClock(performance.now());
+  const pacer = new FramePacer(SCENE.playback.fps || 30);
   let lastT = 0;
-  let lastFrame = 0;
 
   function tick() {
     const dur = SCENE.playback.duration;
     const loopPlayback = SCENE.playback.loop;
-    const fpsInterval = 1 / (SCENE.playback.fps || 30);
     const nowMs = performance.now();
-    const wallNow = nowMs / 1000;
-    if (wallNow - lastFrame < fpsInterval) return;
-    lastFrame = wallNow;
+    if (!pacer.due(nowMs)) return;
 
     const el = clock.elapsed(nowMs) / 1000;
     if (!loopPlayback && el >= dur) {
@@ -321,12 +282,13 @@ declare const SCENE: {
       return;
     }
     const t = loopPlayback && dur > 0 ? el % dur : Math.min(el, dur);
-    const dt = Math.min(0.05, Math.abs(t - lastT));
     if (t < lastT - 0.1) {
       // Loop wrap: reset() restores the exact t=0 state (seeded), so every
       // pass of the loop plays identically — no re-randomization.
       for (const fx of activeEffects) fx.instance.reset();
+      lastT = 0;
     }
+    const dt = Math.min(0.05, Math.abs(t - lastT));
     lastT = t;
     renderFrame(dt, t);
   }
@@ -353,16 +315,20 @@ declare const SCENE: {
     }
   }
 
-  function startPlayback() {
+  /** (Re)builds everything that depends on the container size, playing from `at`. */
+  function layout(at: number) {
+    measure();
     initEffects();
+    convert();
+    buildMaskGrid();
     baseLines = baseText ? baseText.split("\n") : [];
     refreshLayoutCache();
     configureGl();
     lastFText = "";
     prevHoles = new Set();
-    lastT = 0;
-    lastFrame = 0;
-    clock.restart(performance.now());
+    fastForwardEffects(activeEffects, at, maskGrid);
+    lastT = at;
+    clock.restart(performance.now() - at * 1000);
     gate();
   }
 
@@ -378,11 +344,33 @@ declare const SCENE: {
     reducedMotionQuery.addEventListener("change", gate);
   }
 
+  // Resizing keeps the playhead. Phones fire resize whenever the URL bar
+  // slides, so ignore events that leave the player's own box unchanged.
+  let laidOutSize = "";
+  const sizeKey = () => {
+    const { width, height } = A.parentElement!.getBoundingClientRect();
+    return `${width}x${height}@${window.devicePixelRatio}`;
+  };
   const handleResize = debounce(() => {
-    measure();
-    buildAscii(() => decodeMask(startPlayback));
+    const size = sizeKey();
+    if (size === laidOutSize) return;
+    laidOutSize = size;
+    layout(lastT);
   }, 150);
 
-  buildAscii(() => decodeMask(startPlayback));
-  window.addEventListener("resize", handleResize);
+  // Glyphs are measured and rasterized once, so give the web font a chance to
+  // arrive first — but never let a slow or blocked font hold up the scene.
+  function whenFontReady(cb: () => void) {
+    let done = false;
+    const once = () => { if (!done) { done = true; cb(); } };
+    setTimeout(once, FONT_TIMEOUT_MS);
+    if (!document.fonts?.load) { once(); return; }
+    document.fonts.load(`700 12px ${SCENE.ascii.fontFamily}`).then(once, once);
+  }
+
+  whenFontReady(() => loadImage(() => loadMask(() => {
+    laidOutSize = sizeKey();
+    layout(0);
+    window.addEventListener("resize", handleResize);
+  })));
 })();

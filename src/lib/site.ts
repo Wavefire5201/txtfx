@@ -1,4 +1,4 @@
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://txtfx.app";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://txtfx.wavefire.co";
 
 export const SITE_NAME = "txtfx";
 export const SITE_TITLE = "txtfx - animated ASCII art effects";

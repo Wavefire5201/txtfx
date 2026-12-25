@@ -11,7 +11,7 @@ This page covers the three ways to put a txtfx scene on a page you control.
 [Share](/docs/sharing) a scene to get a short id, then drop it into any page with two lines:
 
 ```html title="your-page.html"
-<script src="https://txtfx.app/v1/txtfx-scene.js" async></script>
+<script src="https://txtfx.wavefire.co/v1/txtfx-scene.js" async></script>
 <txtfx-scene scene-id="abc12345" style="display:block;width:100%;aspect-ratio:16/9"></txtfx-scene>
 ```
 
@@ -19,7 +19,7 @@ The `<txtfx-scene>` element loads the scene in a sandboxed iframe from txtfx, so
 
 ### Attributes
 
-- `scene-id` — the short id of a shared scene. Resolves to `https://txtfx.app/embed/<id>`.
+- `scene-id` — the short id of a shared scene. Resolves to `https://txtfx.wavefire.co/embed/<id>`.
 - `src` — an explicit player URL (overrides `scene-id`).
 
 <Callout title="Performance is handled for you">
@@ -34,7 +34,7 @@ To embed without sharing the scene to txtfx, copy a fully inline snippet — sce
 2. Choose **Copy embed snippet**
 3. Paste the HTML into your page
 
-This needs no network calls and keeps your image off txtfx's servers, but the snippet is larger and won't pick up new renderer features.
+The only outside request is for the JetBrains Mono font (from Google Fonts, with a system font as fallback). It keeps your image off txtfx's servers, but the snippet is larger and won't pick up new renderer features.
 
 ## Standalone HTML
 
