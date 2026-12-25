@@ -39,7 +39,7 @@
     "drizzle-orm": "^0.45.4",
     "fumadocs-core": "^16.7.14",
     "fumadocs-mdx": "^14.2.13",
-    "fumadocs-ui": "^16.7.14",
+    "fumadocs-ui": "^17.0.4",
     "gifenc": "^1.0.3",
     "mediabunny": "^1.66.8",
     "next": "16.5.3",
