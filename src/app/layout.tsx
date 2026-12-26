@@ -103,8 +103,6 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${jakartaSans.variable} ${commitMono.variable}`} suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {process.env.NEXT_PUBLIC_R2_PUBLIC_URL && (
           <link rel="preconnect" href={process.env.NEXT_PUBLIC_R2_PUBLIC_URL} />
         )}

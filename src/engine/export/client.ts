@@ -149,7 +149,8 @@ function collectFonts(fontFamily: string): Promise<WorkerFontPayload[]> {
           if (!family.toLowerCase().includes(keyword)) continue;
           const src = rule.style.getPropertyValue("src");
           const url = src.match(/url\(\s*([^)\s]+?)\s*\)/)?.[1]?.replace(/['"]/g, "");
-          if (url) sources.set(url, rule.style.getPropertyValue("font-weight") || "400");
+          // The file is relative to its stylesheet, not to the page
+          if (url) sources.set(new URL(url, sheet.href ?? document.baseURI).href, rule.style.getPropertyValue("font-weight") || "400");
         }
       }
       const fonts: WorkerFontPayload[] = [];

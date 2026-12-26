@@ -1,5 +1,6 @@
 import type { SceneData } from "../scene";
 import { PLAYER_JS } from "./player-bundle";
+import { SCENE_FONT_CSS } from "./scene-font";
 
 export function exportStandaloneHTML(scene: SceneData): string {
   const safeJSON = JSON.stringify(scene)
@@ -15,10 +16,8 @@ export function exportStandaloneHTML(scene: SceneData): string {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>txtfx scene</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"/>
 <style>
+${SCENE_FONT_CSS}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;overflow:hidden;background:#0a0a0e}
 .wrap{position:relative;width:100%;height:100%}

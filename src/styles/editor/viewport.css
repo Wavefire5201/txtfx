@@ -71,6 +71,14 @@
   background-position: center;
 }
 
+/* The font scenes are drawn with. Exported HTML inlines the same file
+   (engine/export/scene-font.ts), so every output has the same letters. */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: 700;
+  src: url("../../fonts/scene-font.woff2") format("woff2");
+}
+
 .viewport-canvas .ascii-overlay {
   margin: 0;
   padding: 0;
@@ -80,10 +88,9 @@
   white-space: pre;
   user-select: none;
   pointer-events: none;
-  font-family: var(--font-mono), 'JetBrains Mono', SFMono-Regular, Consolas, monospace;
   font-weight: 700;
   font-variant-ligatures: none;
-  /* mix-blend-mode and color are set inline via JS so they update without React re-renders */
+  /* font-family, mix-blend-mode and color are set inline via JS so they update without React re-renders */
 }
 
 .viewport-canvas .ascii-overlay {

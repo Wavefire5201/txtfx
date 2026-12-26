@@ -1,5 +1,6 @@
 import type { SceneData } from "../scene";
 import { PLAYER_JS } from "./player-bundle";
+import { SCENE_FONT_CSS } from "./scene-font";
 
 export function exportEmbedSnippet(scene: SceneData): string {
   const playerHTML = createMinimalPlayer(scene).replace(/'/g, "&#39;");
@@ -24,6 +25,7 @@ function createMinimalPlayer(scene: SceneData): string {
 
   return `<!DOCTYPE html>
 <html><head><style>
+${SCENE_FONT_CSS}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;overflow:hidden;background:#0a0a0e}
 .wrap{position:relative;width:100%;height:100%}

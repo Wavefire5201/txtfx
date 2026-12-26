@@ -84,6 +84,7 @@ The editor (`Canvas.tsx`), player (`player.ts`), and exports (`export/video.ts`)
 - `renderer.ts`: `compositeFrame`, and `fastForwardEffects` for seeking
 - `player-core.ts`: `FramePacer` for frame rate limits
 - `font-size.ts`: text and glow size. A `vw` font size means percent of the **canvas** width, never the window's, so never put it in CSS as is; `measureGrid` sets the px size. Glow radii are multiplied by `grid.glowScale`.
+- `src/fonts/scene-font.woff2`: the font scenes are drawn with (JetBrains Mono, trimmed by `scripts/build-scene-font.py`). The editor loads it in `viewport.css` and `build:player` bakes it into every HTML output, because shared pages may not load fonts from other sites. The site's own mono font is a different one, so never draw a scene with `--font-mono`.
 
 ### Renderers
 
