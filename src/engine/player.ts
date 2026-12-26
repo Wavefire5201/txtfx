@@ -5,7 +5,7 @@ import { asciiConfigFromScene, gridSampleRect, imageToAscii, measureGrid, sample
 import { BaseLayer, feedEffects } from "./base-layer";
 import { packRGB } from "./cell-buffer";
 import { drawEffectCells } from "./effect-canvas";
-import { createPlayerLoop, PlaybackClock, debounce, FramePacer, shouldRun } from "./player-core";
+import { createPlayerLoop, PlaybackClock, debounce, FramePacer, shouldRun, whenFontReady } from "./player-core";
 import { withSeed } from "./prng";
 import { GlSceneRenderer } from "./gl/renderer";
 import { parseCssColorPacked } from "./effects/color-util";
@@ -22,8 +22,6 @@ declare const SCENE: Omit<SceneData, "effects"> & {
 
 /** Embeds share the page with other content: cap retina rendering at 2x. */
 const MAX_DPR = 2;
-/** Longest wait for the scene's web font before measuring with the fallback. */
-const FONT_TIMEOUT_MS = 1500;
 
 (function () {
   const A = document.getElementById("A") as HTMLPreElement;
@@ -358,17 +356,7 @@ const FONT_TIMEOUT_MS = 1500;
     layout(lastT);
   }, 150);
 
-  // Glyphs are measured and rasterized once, so give the web font a chance to
-  // arrive first — but never let a slow or blocked font hold up the scene.
-  function whenFontReady(cb: () => void) {
-    let done = false;
-    const once = () => { if (!done) { done = true; cb(); } };
-    setTimeout(once, FONT_TIMEOUT_MS);
-    if (!document.fonts?.load) { once(); return; }
-    document.fonts.load(`700 12px ${SCENE.ascii.fontFamily}`).then(once, once);
-  }
-
-  whenFontReady(() => loadImage(() => loadMask(() => {
+  whenFontReady(SCENE.ascii.fontFamily, () => loadImage(() => loadMask(() => {
     laidOutSize = sizeKey();
     layout(0);
     window.addEventListener("resize", handleResize);

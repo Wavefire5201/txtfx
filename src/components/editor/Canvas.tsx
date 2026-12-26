@@ -12,7 +12,7 @@ import { compositeFrame, fastForwardEffects, collectHoles, holesChanged, punchHo
 import { drawEffectCells, type EffectCanvasLayout } from "@/engine/effect-canvas";
 import type { GridInfo, MaskGrid, ImageField } from "@/engine/effects/types";
 import { withSeed } from "@/engine/prng";
-import { FramePacer } from "@/engine/player-core";
+import { FramePacer, whenFontReady } from "@/engine/player-core";
 import type { GlSceneRenderer } from "@/engine/gl/renderer";
 import { packRGB } from "@/engine/cell-buffer";
 import { parseColor } from "@/engine/export/video";
@@ -114,6 +114,7 @@ export function Canvas() {
   const [glEpoch, setGlEpoch] = useState(0);
   // Bumped once GL is configured for a new grid, so a paused canvas redraws
   const [glFontVersion, setGlFontVersion] = useState(0);
+  const [fontReady, setFontReady] = useState(false);
 
   useRestoreScene();
 
@@ -266,12 +267,15 @@ export function Canvas() {
     }
   }, [displayRect, regenerate]);
 
-  // Re-render when fonts load (prevents mismatched layers)
+  // Measure again once the scene's font has loaded; the WebGL glyphs wait for it
   useEffect(() => {
-    document.fonts.ready.then(() => {
-      preStyleRef.current = null; // Force canvas font refresh
+    let cancelled = false;
+    whenFontReady(useEditorStore.getState().scene.ascii.fontFamily, () => {
+      if (cancelled) return;
+      setFontReady(true);
       regenerate();
     });
+    return () => { cancelled = true; };
   }, [regenerate]);
 
   // Apply ASCII visual styles via store subscription + refs (bypasses React re-renders).
@@ -286,6 +290,7 @@ export function Canvas() {
         a.style.opacity = String(ascii.opacity);
         // Blend mode applies to the static ASCII pre only — it blends with the bg image below
         a.style.mixBlendMode = ascii.blendMode;
+        a.style.fontFamily = ascii.fontFamily;
         // Font size depends on the canvas size: measureGrid sets it
         a.style.lineHeight = String(ascii.lineHeight);
         a.style.letterSpacing = ascii.letterSpacing;
@@ -301,7 +306,7 @@ export function Canvas() {
         const newA = state.scene.ascii;
         apply(newA);
         // If font metrics or conversion params changed, re-measure grid and regenerate ASCII text
-        const metricsChanged = newA.fontSize !== oldA.fontSize || newA.lineHeight !== oldA.lineHeight || newA.letterSpacing !== oldA.letterSpacing;
+        const metricsChanged = newA.fontFamily !== oldA.fontFamily || newA.fontSize !== oldA.fontSize || newA.lineHeight !== oldA.lineHeight || newA.letterSpacing !== oldA.letterSpacing;
         const convChanged = CONVERSION_KEYS.some((k) => newA[k] !== oldA[k]);
         if (metricsChanged || convChanged) {
           // Defer regenerate to next frame so the inline styles are applied first
@@ -371,7 +376,7 @@ export function Canvas() {
 
   useEffect(() => {
     const renderer = glRendererRef.current;
-    if (!useGl || !renderer || grid.cols === 0 || !asciiRef.current) return;
+    if (!useGl || !renderer || !fontReady || grid.cols === 0 || !asciiRef.current) return;
     const family = getComputedStyle(asciiRef.current).fontFamily || "monospace";
     renderer.setFont({
       fontSize: grid.fontSize,
@@ -381,7 +386,7 @@ export function Canvas() {
       dpr: window.devicePixelRatio || 1,
     });
     setGlFontVersion((v) => v + 1);
-  }, [useGl, glEpoch, grid]);
+  }, [useGl, glEpoch, grid, fontReady]);
 
   useEffect(() => {
     const renderer = glRendererRef.current;

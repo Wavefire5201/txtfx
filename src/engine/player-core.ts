@@ -131,3 +131,22 @@ export class FramePacer {
     return true;
   }
 }
+
+/** Longest wait for the scene's font before measuring with the fallback. */
+const FONT_TIMEOUT_MS = 1500;
+
+/**
+ * Glyphs are measured and rasterized once, so give the scene's font a chance to
+ * arrive first, but never let a slow or blocked font hold up the scene.
+ */
+export function whenFontReady(fontFamily: string, cb: () => void): void {
+  let called = false;
+  const once = () => {
+    if (called) return;
+    called = true;
+    cb();
+  };
+  setTimeout(once, FONT_TIMEOUT_MS);
+  if (!document.fonts?.load) { once(); return; }
+  document.fonts.load(`700 12px ${fontFamily}`).then(once, once);
+}
